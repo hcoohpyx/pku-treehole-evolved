@@ -67,7 +67,8 @@ function quickDate(action: DateShortcut): void {
 const showHistoryProgress = computed(
   () =>
     props.state.historyActive &&
-    (props.state.autoLoading || props.state.historyProgress !== null),
+    props.state.autoLoading &&
+    !props.state.historyComplete,
 );
 const activeFolder = computed(
   () =>

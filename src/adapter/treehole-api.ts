@@ -1,6 +1,8 @@
 import type { DateProbePost } from '../core/date-page-probe';
 
 export interface HistoryPost extends DateProbePost {
+  /** Original API record for the site's own list normalization and renderer. */
+  native?: Record<string, unknown>;
   content: string;
   replies: string[];
   replyCount: number;
@@ -54,6 +56,7 @@ export function parseHistoryResponse(value: unknown): HistoryPost[] {
       return reply.text;
     });
     return {
+      native: post!,
       pid,
       timestamp,
       isTop: post.is_top === true || String(post.is_top) === '1',

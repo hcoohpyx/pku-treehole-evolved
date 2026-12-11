@@ -56,9 +56,9 @@ describe('post actions', () => {
     expect(details.open).toBe(false);
     expect(summary.getAttribute('aria-label')).toContain('展开');
     expect(summary.textContent).toBe('更多功能');
-    expect(details.querySelector('[data-pte-action="copy-full"]')?.textContent).toBe(
-      '复制全文',
-    );
+    expect(
+      details.querySelector('[data-pte-action="copy-full"]')?.textContent,
+    ).toContain('正文＋洞号＋全部回复');
     expect(summary.getAttribute('aria-label')).toContain('更多功能');
     summary.click();
     expect(details.open).toBe(true);
@@ -89,10 +89,37 @@ describe('post actions', () => {
     expect(actions?.parentElement).toBe(post.row);
     expect(actions?.closest('.flow-item')).toBeNull();
     expect(post.root.querySelector('.pte-post-actions')).toBeNull();
-    expect(actions?.textContent).toContain('复制正文');
+    expect(actions?.textContent).toContain('仅正文');
     expect(actions?.textContent).toContain('收藏');
     expect(actions?.querySelector('[data-pte-action="toggle-read"]')).toBeNull();
     expect(actions?.textContent).toContain('不感兴趣');
+  });
+
+  it('preserves copy submenu and selected favorite folder through refreshes', () => {
+    const post = createPost('123');
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    const data = structuredClone(DEFAULT_USER_DATA);
+    data.folders.push({ id: 'second', name: '第二个收藏夹', createdAt: 0, posts: [] });
+    syncPostActions(post, settings, data, DEFAULT_FOLDER_ID);
+    const copy = post.row.querySelector<HTMLDetailsElement>('[data-menu="copy"]')!;
+    const select = post.row.querySelector('select')!;
+    copy.open = true;
+    select.value = 'second';
+    select.dispatchEvent(new Event('change'));
+    syncPostActions(post, settings, data, DEFAULT_FOLDER_ID);
+    expect(post.row.querySelector('[data-menu="copy"]')).toBe(copy);
+    expect(copy.open).toBe(true);
+    expect(post.row.querySelector('select')?.value).toBe('second');
+    expect(
+      post.row.querySelector('.pte-action-danger [data-pte-action="hide"]'),
+    ).not.toBeNull();
+    expect(post.row.querySelector('[data-menu="favorite"] select')).toBe(select);
+    data.folders[1]!.name = '改名';
+    syncPostActions(post, settings, data, DEFAULT_FOLDER_ID);
+    expect(post.row.querySelector<HTMLDetailsElement>('[data-menu="copy"]')!.open).toBe(
+      true,
+    );
+    expect(post.row.querySelector('select')?.value).toBe('second');
   });
 });
 

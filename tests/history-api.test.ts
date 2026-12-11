@@ -28,6 +28,7 @@ describe('history API', () => {
   it('normalizes real list fields without mixing reply IDs into content', () => {
     expect(parseHistoryResponse(wrap([sample]))).toEqual([
       {
+        native: sample,
         pid: 123,
         timestamp: 1700000000,
         content: '正文',

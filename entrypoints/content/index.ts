@@ -2,7 +2,7 @@ import { createApp, reactive } from 'vue';
 import { browser } from 'wxt/browser';
 import { TreeholeAdapter } from '../../src/adapter/treehole-adapter';
 import { fetchFullPostText } from '../../src/adapter/full-post';
-import { openNativeDetail } from '../../src/adapter/native-detail';
+import { NativeHistoryFeed } from '../../src/adapter/native-history';
 import {
   fetchHistoryByPid,
   fetchHistoryPage,
@@ -40,6 +40,7 @@ import {
 } from '../../src/core/storage';
 import ContentPanel from '../../src/ui/ContentPanel.vue';
 import { syncPostActions } from '../../src/ui/post-actions';
+import { PostReadingEnhancer } from '../../src/ui/post-reading';
 import { HistoryResultsView } from '../../src/ui/history-results';
 import '../../src/styles/content.css';
 import '../../src/styles/panel.css';
@@ -94,11 +95,13 @@ export class TreeholeController {
     DateHistorySession<HistoryPost> | PidHistorySession<HistoryPost> | null = null;
   private historyAbort: AbortController | null = null;
   private historyView: HistoryResultsView | null = null;
-  private readonly historyPosts = new Map<string, TreeholePost>();
+  private readonly reading = new PostReadingEnhancer();
+  private readonly historyPosts = new Map<string, HistoryPost>();
+  private historyFeed: NativeHistoryFeed | null = null;
+  private historyReady: Promise<void> | null = null;
   private historyHasResultMessage = false;
   private historyScrolled = false;
   private historyEmptyBatches = 0;
-  private openingDetail = false;
   private systemTheme: MediaQueryList | null = null;
   private destroyed = false;
   private fullCopyAbort: AbortController | null = null;
@@ -143,11 +146,13 @@ export class TreeholeController {
 
   destroy(): void {
     this.destroyed = true;
+    this.reading.destroy();
     this.fullCopyAbort?.abort();
     this.systemTheme?.removeEventListener('change', this.handleSystemThemeChange);
     this.historyAbort?.abort();
     this.historyAbort = null;
     this.historyView?.destroy();
+    this.historyFeed?.destroy();
     this.posts.forEach((post) =>
       post.row.classList.remove('pte-native-during-history'),
     );
@@ -191,6 +196,7 @@ export class TreeholeController {
 
   private refreshPosts(): void {
     if (this.destroyed) return;
+    this.reading.prune();
     this.posts.forEach((post, id) => {
       if (!post.row.isConnected) this.posts.delete(id);
     });
@@ -201,9 +207,11 @@ export class TreeholeController {
 
     const refresh = (post: TreeholePost): boolean => {
       syncPostActions(post, this.settings, this.data, this.panelState.activeFolderId);
+      this.reading.sync(post, this.historyPosts.get(post.id)?.replyCount);
       const matches =
         detail ||
         post.isDetail ||
+        this.panelState.historyActive ||
         !this.settings.features.search ||
         matchesFilters(post, this.settings.filters);
       const isHidden =
@@ -216,16 +224,26 @@ export class TreeholeController {
       return visible;
     };
     this.posts.forEach((post) => {
-      post.row.classList.toggle(
-        'pte-native-during-history',
-        this.panelState.historyActive && !post.isDetail,
-      );
       if (refresh(post) && !this.panelState.historyActive && (!post.isDetail || detail))
         visiblePosts += 1;
     });
-    this.historyPosts.forEach((post) => {
-      if (refresh(post)) visiblePosts += 1;
-    });
+    if (this.panelState.historyActive) {
+      const visible = [...this.historyPosts.values()].filter(
+        (post) =>
+          matchesFilters(
+            {
+              id: String(post.pid),
+              content: post.content,
+              searchText: [post.content, ...post.replies].join('\n'),
+              date: new Date(post.timestamp * 1000),
+            },
+            this.settings.filters,
+          ) && !(this.settings.features.hidden && hiddenPostIds.has(String(post.pid))),
+      );
+      visible.sort((a, b) => b.timestamp - a.timestamp || b.pid - a.pid);
+      visiblePosts = visible.length;
+      this.historyFeed?.publish(visible, this.panelState.historyComplete);
+    }
 
     this.panelState.totalPosts = this.panelState.historyActive
       ? this.historyPosts.size
@@ -257,6 +275,9 @@ export class TreeholeController {
       this.historySession = null;
       this.historyView?.destroy();
       this.historyView = null;
+      this.historyFeed?.destroy();
+      this.historyFeed = null;
+      this.historyReady = null;
       this.historyPosts.clear();
       this.historyHasResultMessage = false;
       this.historyScrolled = false;
@@ -267,20 +288,18 @@ export class TreeholeController {
       this.panelState.historyComplete = false;
       this.panelState.historyProgress = null;
       if (active) {
-        this.historyView = new HistoryResultsView(
-          (action) => {
-            if (action === 'more') void this.loadHistory();
-            else if (action === 'resume') void this.resumeHistory();
-            else if (action === 'stop') this.stopHistory();
-            else {
-              const settings = structuredClone(this.settings);
-              settings.filters.dateFrom = '';
-              settings.filters.dateTo = '';
-              void this.updateSettings(settings);
-            }
-          },
-          (pid) => void this.openHistoryDetail(pid),
-        );
+        this.historyView = new HistoryResultsView((action) => {
+          if (action === 'resume') void this.resumeHistory();
+          else if (action === 'stop') this.stopHistory();
+          else {
+            const settings = structuredClone(this.settings);
+            settings.filters.dateFrom = '';
+            settings.filters.dateTo = '';
+            void this.updateSettings(settings);
+          }
+        });
+        this.historyFeed = new NativeHistoryFeed(() => void this.loadHistory());
+        this.historyReady = this.historyFeed.start();
         void this.loadHistory();
       }
     }
@@ -310,7 +329,7 @@ export class TreeholeController {
     for (const post of posts) {
       const id = String(post.pid);
       if (!this.historyPosts.has(id) && this.historyView) {
-        this.historyPosts.set(id, this.historyView.add(post));
+        this.historyPosts.set(id, post);
       }
     }
     this.refreshPosts();
@@ -339,6 +358,8 @@ export class TreeholeController {
     this.panelState.historyProgress = locating ? null : 0;
     this.setHistoryMessage(locating ? '正在定位日期…' : '正在加载本批历史帖子…');
     try {
+      await this.historyReady;
+      if (controller.signal.aborted || this.destroyed) return;
       if (!this.historySession) {
         const end = parseDate(this.settings.filters.dateTo);
         const usePid = Boolean(end && Date.now() - end.getTime() > 180 * 86400000);
@@ -411,6 +432,8 @@ export class TreeholeController {
         this.historyAbort = null;
         this.panelState.autoLoading = false;
         this.setHistoryMessage(this.panelState.autoLoadMessage);
+        this.refreshPosts();
+        this.historyFeed?.wake();
       }
     }
   }
@@ -429,18 +452,6 @@ export class TreeholeController {
     this.panelState.historyPauseReason = null;
     this.historyEmptyBatches = 0;
     await this.loadHistory();
-  }
-
-  private async openHistoryDetail(pid: number): Promise<void> {
-    if (this.openingDetail || this.destroyed) return;
-    this.openingDetail = true;
-    try {
-      await openNativeDetail(pid);
-    } catch {
-      if (!this.destroyed) this.toast('暂时无法打开原站详情，请稍后重试或刷新页面');
-    } finally {
-      this.openingDetail = false;
-    }
   }
 
   private syncAutoLoad(): void {
@@ -484,9 +495,9 @@ export class TreeholeController {
   }
 
   private scrollToFirstVisiblePost(): void {
-    const firstVisible = [
-      ...(this.panelState.historyActive ? this.historyPosts : this.posts).values(),
-    ].find((post) => !post.row.classList.contains('pte-filtered'));
+    const firstVisible = [...this.posts.values()].find(
+      (post) => !post.row.classList.contains('pte-filtered'),
+    );
     firstVisible?.row.scrollIntoView({ block: 'center' });
   }
 
@@ -602,10 +613,8 @@ export class TreeholeController {
     const button = target.closest<HTMLButtonElement>('button[data-pte-action]');
     if (!button) return;
     event.preventDefault();
-    const postId = button.dataset.postId ?? '';
     const row = button.closest<HTMLElement>('.flow-item-row, .postDetialC');
-    const post =
-      (row ? this.posts.get(row) : undefined) ?? this.historyPosts.get(postId);
+    const post = row ? this.posts.get(row) : undefined;
     if (!post) return;
 
     switch (button.dataset.pteAction) {
@@ -818,9 +827,9 @@ export class TreeholeController {
         await this.resumeHistory();
         break;
       case 'locate': {
-        const post = this.panelState.historyActive
-          ? this.historyPosts.get(command.postId)
-          : [...this.posts.values()].find((post) => post.id === command.postId);
+        const post = [...this.posts.values()].find(
+          (post) => post.id === command.postId,
+        );
         if (!post) {
           this.toast('该帖子未加载或已删除，仍可查看本地收藏快照');
           return;

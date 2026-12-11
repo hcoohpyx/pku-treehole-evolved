@@ -1,5 +1,19 @@
 import type { Settings, TreeholePost, UserData } from '../core/model';
 
+const signatures = new WeakMap<HTMLElement, string>();
+
+function submenu(label: string, name: string): [HTMLDetailsElement, HTMLDivElement] {
+  const menu = document.createElement('details');
+  menu.className = 'pte-action-menu';
+  menu.dataset.menu = name;
+  const summary = document.createElement('summary');
+  summary.textContent = label;
+  const body = document.createElement('div');
+  body.className = 'pte-action-menu-body';
+  menu.append(summary, body);
+  return [menu, body];
+}
+
 function actionButton(
   label: string,
   action: string,
@@ -52,40 +66,86 @@ export function syncPostActions(
     else post.row.append(actions);
     // Keep the details/summary nodes (and open state) through filtering or saves.
     const content = actions.querySelector<HTMLElement>('.pte-actions-content')!;
-    content.replaceChildren();
+    const signature = JSON.stringify([
+      post.id,
+      features.copy,
+      features.favorites,
+      features.hidden,
+      activeFolderId,
+      data.folders.map((folder) => [
+        folder.id,
+        folder.name,
+        folder.posts.some((p) => p.id === post.id),
+      ]),
+    ]);
+    if (signatures.get(actions) !== signature) {
+      const openMenus = [
+        ...content.querySelectorAll<HTMLDetailsElement>('details[open]'),
+      ].map((menu) => menu.dataset.menu);
+      const selectedFolder = content.querySelector('select')?.value;
+      content.replaceChildren();
 
-    if (features.copy) {
-      content.append(
-        actionButton('复制正文', 'copy-content', post.id),
-        actionButton('复制编号', 'copy-id', post.id),
-        actionButton('复制正文和编号', 'copy-all', post.id),
-        actionButton('复制全文', 'copy-full', post.id),
-      );
-    }
+      if (features.copy) {
+        const [menu, body] = submenu('复制', 'copy');
+        for (const [label, action, description] of [
+          ['仅正文', 'copy-content', '只复制主帖文字，不含洞号和回复'],
+          ['仅洞号', 'copy-id', '只复制数字编号，便于搜索'],
+          ['正文＋洞号', 'copy-all', '主帖文字及编号，不含回复'],
+          [
+            '正文＋洞号＋全部回复',
+            'copy-full',
+            '读取全部回复；暂不支持超过 200 条的帖子',
+          ],
+        ]) {
+          const button = actionButton(label!, action!, post.id);
+          const help = document.createElement('small');
+          help.textContent = description!;
+          button.append(help);
+          body.append(button);
+        }
+        content.append(menu);
+      }
 
-    if (features.favorites) {
-      const select = document.createElement('select');
-      select.setAttribute('aria-label', `选择帖子 ${post.id} 的收藏夹`);
-      data.folders.forEach((folder) => {
-        const option = document.createElement('option');
-        option.value = folder.id;
-        option.textContent = folder.name;
-        option.selected = folder.id === activeFolderId;
-        select.append(option);
+      if (features.favorites) {
+        const [menu, body] = submenu('收藏', 'favorite');
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', `选择帖子 ${post.id} 的收藏夹`);
+        data.folders.forEach((folder) => {
+          const option = document.createElement('option');
+          option.value = folder.id;
+          option.textContent = folder.name;
+          option.selected =
+            folder.id ===
+            (data.folders.some((f) => f.id === selectedFolder)
+              ? selectedFolder
+              : activeFolderId);
+          select.append(option);
+        });
+        const button = actionButton('收藏', 'favorite', post.id);
+        const updateLabel = () => {
+          const isFavorite = data.folders.some(
+            (folder) =>
+              folder.id === select.value &&
+              folder.posts.some((favorite) => favorite.id === post.id),
+          );
+          button.textContent = isFavorite ? '取消收藏' : '收藏';
+        };
+        select.addEventListener('change', updateLabel);
+        updateLabel();
+        body.append(select, button);
+        content.append(menu);
+      }
+
+      if (features.hidden) {
+        const group = document.createElement('div');
+        group.className = 'pte-action-danger';
+        group.append(actionButton('不感兴趣', 'hide', post.id));
+        content.append(group);
+      }
+      content.querySelectorAll<HTMLDetailsElement>('details').forEach((menu) => {
+        menu.open = openMenus.includes(menu.dataset.menu);
       });
-      const isFavorite = data.folders.some(
-        (folder) =>
-          folder.id === activeFolderId &&
-          folder.posts.some((favorite) => favorite.id === post.id),
-      );
-      content.append(
-        select,
-        actionButton(isFavorite ? '取消收藏' : '收藏', 'favorite', post.id),
-      );
-    }
-
-    if (features.hidden) {
-      content.append(actionButton('不感兴趣', 'hide', post.id));
+      signatures.set(actions, signature);
     }
   }
 
