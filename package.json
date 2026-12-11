@@ -1,0 +1,37 @@
+{
+  "name": "pku-treehole-evolved",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "typecheck": "wxt prepare && vue-tsc --noEmit",
+    "test": "wxt prepare && vitest run",
+    "test:date-performance": "wxt prepare && vitest run tests/date-history-performance.test.ts --disableConsoleIntercept",
+    "test:browser-history": "npm run build && node tests/browser-history.mjs",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:browser-layout": "npm run build && node tests/browser-layout.mjs"
+  },
+  "dependencies": {
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@wxt-dev/module-vue": "^1.0.3",
+    "eslint": "^9.39.2",
+    "eslint-plugin-vue": "^10.6.2",
+    "jsdom": "^27.4.0",
+    "prettier": "^3.8.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.49.0",
+    "vitest": "^4.0.16",
+    "vue-eslint-parser": "^10.2.0",
+    "vue-tsc": "^3.2.4",
+    "web-ext": "^10.9.0",
+    "wxt": "^0.21.5"
+  }
+}

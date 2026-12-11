@@ -1,0 +1,12 @@
+node_modules/
+.output/
+.wxt/
+dist/
+*.zip
+.DS_Store
+.qoder-credits/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example

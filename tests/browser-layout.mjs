@@ -1,0 +1,301 @@
+// Real MV3/Edge integration using a fresh profile and intercepted fixture responses.
+// Never connects to a logged-in browser or requests real Treehole post data.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs';
+import path from 'node:path';
+
+const root = process.cwd();
+const work = path.join(root, '.wxt');
+mkdirSync(work, { recursive: true });
+const profile = mkdtempSync(path.join(work, 'layout-browser-'));
+const browserPath = [
+  process.env.BROWSER_BIN,
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+].find((candidate) => candidate && existsSync(candidate));
+assert(browserPath, 'Set BROWSER_BIN to an Edge/Chromium executable');
+const extension = path.join(root, '.output/chrome-mv3');
+assert(existsSync(path.join(extension, 'manifest.json')), 'Run npm run build first');
+const child = spawn(
+  browserPath,
+  [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-background-networking',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${profile}`,
+    `--disable-extensions-except=${extension}`,
+    `--load-extension=${extension}`,
+    'about:blank',
+  ],
+  { windowsHide: true, stdio: 'ignore' },
+);
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let socket;
+let send;
+try {
+  const portFile = path.join(profile, 'DevToolsActivePort');
+  for (let i = 0; !existsSync(portFile) && i < 100; i += 1) await delay(100);
+  const port = Number(readFileSync(portFile, 'utf8').split('\n')[0]);
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const target = targets.find((item) => item.type === 'page');
+  assert(target, 'No browser page');
+  socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve, { once: true });
+    socket.addEventListener('error', reject, { once: true });
+  });
+  const pending = new Map();
+  const errors = [];
+  let nextId = 0;
+  send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++nextId;
+      const timeout = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`CDP timeout: ${method}`));
+      }, 15000);
+      pending.set(id, { resolve, reject, timeout });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+
+  const html = readFileSync(
+    path.join(root, 'tests/fixtures/native-detail.html'),
+    'utf8',
+  );
+  socket.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id) {
+      const task = pending.get(message.id);
+      if (!task) return;
+      pending.delete(message.id);
+      clearTimeout(task.timeout);
+      if (message.error) task.reject(new Error(JSON.stringify(message.error)));
+      else task.resolve(message.result);
+    } else if (message.method === 'Fetch.requestPaused') {
+      send('Fetch.fulfillRequest', {
+        requestId: message.params.requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
+        body: Buffer.from(html).toString('base64'),
+      }).catch((e) => errors.push(String(e)));
+    } else if (message.method === 'Runtime.exceptionThrown')
+      errors.push(JSON.stringify(message.params.exceptionDetails));
+  });
+  async function evaluate(expression) {
+    const r = await send('Runtime.evaluate', {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  }
+  async function waitFor(expression) {
+    for (let i = 0; i < 100; i++) {
+      assert.deepEqual(errors, []);
+      if (await evaluate(expression)) return;
+      await delay(100);
+    }
+    throw new Error('Timed out: ' + expression);
+  }
+  async function rect(selector) {
+    return evaluate(
+      `(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}})()`,
+    );
+  }
+  async function click(selector) {
+    const r = await rect(selector);
+    const x = r.x + r.width / 2,
+      y = r.y + r.height / 2;
+    await send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+    });
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+    });
+  }
+  async function viewport(width, height = 900) {
+    await send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await delay(250);
+  }
+  await send('Runtime.enable');
+  await send('Page.enable');
+  await viewport(1528);
+  await send('Fetch.enable', {
+    patterns: [{ urlPattern: 'https://treehole.pku.edu.cn/*' }],
+  });
+  await send('Page.navigate', { url: 'https://treehole.pku.edu.cn/ch/web/pc/index' });
+  await waitFor("document.querySelectorAll('.pte-post-actions').length===2");
+  await waitFor("document.querySelector('.pte-launcher img')?.naturalWidth > 0");
+  assert.equal(
+    await evaluate("document.querySelectorAll('.sidebar .pte-reply-copy').length"),
+    2,
+  );
+  assert(
+    await evaluate(
+      "document.querySelector('.sidebar-flow-item > .box-top').nextElementSibling.matches('.pte-post-actions')",
+    ),
+  );
+  await click('.sidebar .pte-actions-toggle');
+  assert(await evaluate("document.querySelector('.sidebar details').open"));
+  // Real trusted pointer input: dragging must not accidentally open the panel.
+  const original = await rect('.pte-launcher');
+  const x = original.x + 24,
+    y = original.y + 24;
+  await send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1,
+  });
+  for (let i = 1; i <= 8; i++)
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: x + ((60 - x) * i) / 8,
+      y: y + ((90 - y) * i) / 8,
+      button: 'left',
+      buttons: 1,
+    });
+  await send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: 60,
+    y: 90,
+    button: 'left',
+    clickCount: 1,
+  });
+  await delay(100);
+  assert.equal(await evaluate("!!document.querySelector('.pte-panel')"), false);
+  const moved = await rect('.pte-launcher');
+  assert(moved.x < 100 && moved.y < 120);
+  await send('Page.reload');
+  await waitFor("document.querySelector('.pte-launcher img')?.naturalWidth > 0");
+  const restored = await rect('.pte-launcher');
+  assert(Math.abs(restored.x - moved.x) < 2 && Math.abs(restored.y - moved.y) < 2);
+  await click('.pte-launcher');
+  await waitFor("!!document.querySelector('.pte-panel')");
+  await delay(250);
+  const before = await rect('.sidebar');
+  const panel = await rect('.pte-panel');
+  const appRect = await rect('#app');
+  assert(before.right <= panel.x + 1, 'Native detail must not overlap settings');
+  assert(appRect.right <= panel.x + 1, 'Main app must reserve the panel width');
+  assert(before.width >= 700, 'Wide desktop must keep detail comfortable to read');
+  const desktop = await send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(
+    path.join(work, 'detail-dock-desktop.png'),
+    Buffer.from(desktop.data, 'base64'),
+  );
+  for (const width of [950, 640, 320]) {
+    await viewport(width, 800);
+    const detail = await rect('.sidebar'),
+      settings = await rect('.pte-panel');
+    if (width > 760) assert(detail.right <= settings.x + 1);
+    else {
+      assert(
+        detail.bottom <= settings.y + 1,
+        'Bottom dock must leave reading space above',
+      );
+      assert(settings.height <= 400);
+      assert.equal(settings.width, width);
+    }
+    assert(detail.x >= 0 && detail.width > 0);
+    assert(
+      await evaluate(
+        "document.querySelector('.pte-panel-body').scrollWidth <= document.querySelector('.pte-panel-body').clientWidth",
+      ),
+    );
+  }
+  const mobile = await send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(
+    path.join(work, 'detail-dock-mobile.png'),
+    Buffer.from(mobile.data, 'base64'),
+  );
+  await click('.pte-panel-header button');
+  await waitFor("!!document.querySelector('.pte-launcher')");
+  assert.equal(
+    await evaluate(
+      "document.documentElement.style.getPropertyValue('--pte-dock-height')",
+    ),
+    '0px',
+  );
+  const clamped = await rect('.pte-launcher');
+  assert(
+    clamped.x >= 0 && clamped.right <= 320 && clamped.y >= 0 && clamped.bottom <= 800,
+  );
+  await viewport(1528);
+  await click('.pte-launcher');
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27,
+  });
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27,
+  });
+  await waitFor("!!document.querySelector('.pte-launcher')");
+  await delay(250);
+  assert((await rect('.sidebar')).right > 1500, 'Closing restores native position');
+  assert.deepEqual(errors, []);
+  console.log(
+    JSON.stringify(
+      {
+        passed: true,
+        checks: [
+          'detail actions',
+          'duplicate PID contexts',
+          'icon image',
+          'drag without click',
+          'persist position',
+          'desktop push',
+          'narrow bottom dock',
+          'resize bounds',
+          'close/Escape restore',
+        ],
+      },
+      null,
+      2,
+    ),
+  );
+} finally {
+  if (send) await send('Browser.close').catch(() => {});
+  socket?.close();
+  if (child.exitCode === null) child.kill();
+  await delay(500);
+  // Only remove this test's freshly created profile, never an existing user profile.
+  if (
+    path.dirname(path.resolve(profile)) === path.resolve(work) &&
+    path.basename(profile).startsWith('layout-browser-')
+  ) {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}

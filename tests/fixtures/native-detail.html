@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="UTF-8" /><title>详情与侧栏布局验收</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font: 16px/1.65 system-ui;
+      background: #f5f6f8;
+      color: #24292f;
+    }
+    .app-wrapper {
+      height: 100vh;
+      overflow: hidden;
+    }
+    .app-wrapper-box {
+      height: 100%;
+      overflow: auto;
+    }
+    .title-bar {
+      padding: 18px 50px;
+      background: white;
+      border-bottom: 1px solid #e8e2ee;
+    }
+    .left-container {
+      padding: 32px 50px;
+    }
+    .flow-item {
+      width: 600px;
+      max-width: 100%;
+    }
+    .box {
+      padding: 18px 22px;
+      background: white;
+      border-radius: 12px;
+    }
+    .box-header {
+      font-size: 13px;
+      color: #6e6578;
+    }
+    .box-content {
+      white-space: pre-wrap;
+    }
+    .sidebar {
+      position: fixed;
+      left: 700px;
+      width: calc(100% - 700px);
+      top: 0;
+      height: 100%;
+      overflow: auto;
+      backdrop-filter: blur(5px);
+      background: #f1edf6;
+      padding-top: 48px;
+      z-index: 21;
+    }
+    .sidebar-title {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 100%;
+      padding: 10px 16px;
+      background: white;
+      border-bottom: 1px solid #e0dce6;
+    }
+    .sidebar-content {
+      padding: 16px;
+    }
+    .comment-box {
+      margin-top: 14px;
+      background: #fff;
+    }
+    .sidebar-toolbar {
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+    .reply-sticky {
+      position: sticky;
+      bottom: 0;
+      padding: 12px;
+      background: #f1edf6;
+    }
+    .reply-sticky textarea {
+      width: 100%;
+      height: 64px;
+      border: 1px solid #cec4db;
+      border-radius: 10px;
+      padding: 8px;
+    }
+    .box-id {
+      color: #6750a4;
+    }
+    .sidebar-shadow {
+      position: fixed;
+      inset: 0;
+      background: #0001;
+      pointer-events: none;
+    }
+    @media (max-width: 1250px) {
+      .sidebar {
+        left: calc(100% - 550px);
+        width: 550px;
+      }
+    }
+    @media (max-width: 600px) {
+      .sidebar {
+        left: 27px;
+        width: calc(100% - 27px);
+      }
+    }
+  </style>
+  <div id="app">
+    <div class="app-wrapper">
+      <div class="app-wrapper-box">
+        <header class="title-bar"><strong>北大树洞 · 本地布局测试</strong></header>
+        <main class="left-container">
+          <div class="flow-item-row">
+            <div class="flow-item">
+              <div class="box">
+                <div class="box-header">
+                  <span class="box-id">#123</span> 2026-12-11 12:00
+                </div>
+                <div class="box-content">
+                  <div class="content-fold-body">
+                    首页中的同一个帖子。 这里的操作栏应与详情中的操作栏分别保留。
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+        <div class="sidebar-container sidebar-on">
+          <div class="sidebar-shadow"></div>
+          <div class="sidebar sidebar2">
+            <div class="sidebar-title">帖子详情</div>
+            <div id="detail-scroll" class="sidebar-content">
+              <div class="flow-item-row sidebar-flow-item">
+                <div class="sidebar-toolbar">原站工具栏 · 刷新 · 关注</div>
+                <div class="box-top">
+                  <div class="box box-post">
+                    <div class="box-header">
+                      <span class="box-id">#123</span> 2026-12-11 12:00
+                    </div>
+                    <div class="box-content box-content-detail">
+                      这是详情页的完整正文。
+                      打开右侧的树洞增强面板后，详情应整体向左让出空间；正文保持正常字号，不被设置面板遮挡。
+                      “更多功能”应位于正文之后、评论之前。
+                    </div>
+                  </div>
+                </div>
+                <div class="box comment-box">
+                  <div class="commnet_box_inner">
+                    <div class="box-header"><span class="box-id">#999</span> Alice</div>
+                    <div class="box-content">
+                      第一条评论。复制回复按钮不会触发原站回复框。
+                    </div>
+                  </div>
+                </div>
+                <div class="box comment-box">
+                  <div class="commnet_box_inner">
+                    <div class="box-header">Bob</div>
+                    <div class="box-content">
+                      第二条评论。缩小窗口后，设置移到底部，正文仍可独立滚动阅读。
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="reply-sticky">
+              <textarea placeholder="原站回复输入框（仅测试）"></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</html>

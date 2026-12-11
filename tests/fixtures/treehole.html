@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Treehole MVP 浏览器夹具</title>
+    <style>
+      body {
+        margin: 0;
+        background: #eee;
+        font-family: sans-serif;
+      }
+      .left-container {
+        height: 100vh;
+        overflow-y: auto;
+      }
+      .search {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        padding: 16px;
+        background: white;
+      }
+      .flow-item-row {
+        width: 640px;
+        margin: 20px auto;
+      }
+      .box,
+      .flow-reply {
+        padding: 16px;
+        background: white;
+      }
+      .box-content {
+        min-height: 100px;
+        white-space: pre-wrap;
+      }
+      .flow-reply-row {
+        padding: 8px;
+        background: #ddd;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="left-container" id="eagleMapContainer">
+      <div class="search"><input type="search" placeholder="搜索内容 或 #PID" /></div>
+      <div id="flow">
+        <div class="flow-item-row">
+          <div class="flow-item">
+            <div class="box">
+              <div class="box-header"><span class="box-id">#101</span> 12-10 09:00</div>
+              <div class="box-content">
+                <div class="content-fold-body">计算概论 课程资料 推荐</div>
+              </div>
+            </div>
+          </div>
+          <div class="flow-reply-row">
+            <div class="flow-reply"><span class="box-id">#901</span> 有 PDF 资料</div>
+          </div>
+        </div>
+        <div class="flow-item-row">
+          <div class="flow-item">
+            <div class="box">
+              <div class="box-header"><span class="box-id">#102</span> 12-09 10:00</div>
+              <div class="box-content">
+                <div class="content-fold-body">今天中午未名湖散步</div>
+              </div>
+            </div>
+          </div>
+          <div class="flow-reply-row">
+            <div class="flow-reply"><span class="box-id">#902</span> 天气不错</div>
+          </div>
+        </div>
+        <div class="flow-item-row">
+          <div class="flow-item">
+            <div class="box">
+              <div class="box-header"><span class="box-id">#103</span> 12-08 11:00</div>
+              <div class="box-content">
+                <div class="content-fold-body">课程 广告 拼车</div>
+              </div>
+            </div>
+          </div>
+          <div class="flow-reply-row"></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      function watchDetailClick(row) {
+        row.addEventListener('click', () => {
+          row.dataset.detailOpened = 'true';
+        });
+      }
+
+      document.querySelectorAll('.flow-item-row').forEach(watchDetailClick);
+      const scrollContainer = document.querySelector('#eagleMapContainer');
+      scrollContainer.addEventListener('scroll', () => {
+        if (!window.__treeholeAutoLoadFixture || window.__treeholeAutoLoadAppended) {
+          return;
+        }
+        if (
+          scrollContainer.scrollTop + scrollContainer.clientHeight <
+          scrollContainer.scrollHeight - 4
+        ) {
+          return;
+        }
+        window.__treeholeAutoLoadAppended = true;
+        window.__treeholeAutoLoadScrolls += 1;
+
+        const row = document.createElement('div');
+        row.className = 'flow-item-row';
+        const post = document.createElement('div');
+        post.className = 'flow-item';
+        const box = document.createElement('div');
+        box.className = 'box';
+        const header = document.createElement('div');
+        header.className = 'box-header';
+        const id = document.createElement('span');
+        id.className = 'box-id';
+        id.textContent = '#105';
+        header.append(id, document.createTextNode(' 12-01 08:00'));
+        const content = document.createElement('div');
+        content.className = 'box-content';
+        const body = document.createElement('div');
+        body.className = 'content-fold-body';
+        body.textContent = '历史目标 旧课程资料';
+        content.append(body);
+        box.append(header, content);
+        post.append(box);
+        row.append(post);
+        watchDetailClick(row);
+        document.querySelector('#flow').append(row);
+      });
+    </script>
+  </body>
+</html>
