@@ -152,6 +152,21 @@ it('parses desktop detail separately from its feed row, including dynamic commen
   adapter.stop();
 });
 
+it('parses the /web/ detail layout where the post is a bare .box', () => {
+  document.body.innerHTML = `<div class="sidebar"><div class="flow-item-row sidebar-flow-item">
+    <div class="box box-tip sidebar-toolbar"><span>举报</span></div>
+    <div class="box"><div class="box-header"><code class="box-id">#8828291</code> 12-11 19:11</div>
+      <div class="content-fold-body"><div class="box-content box-content-detail">主帖正文</div></div></div>
+    <div class="box"><div class="box-header"><code class="box-id">#40684868</code></div>
+      <div class="content-fold-body"><div class="box-content box-content-detail">[Alice] 回复</div></div></div>
+  </div></div>`;
+  const row = document.querySelector<HTMLElement>('.sidebar-flow-item')!;
+  const post = new TreeholeAdapter(document).parseRow(row);
+  expect(post).toMatchObject({ id: '8828291', content: '主帖正文', isDetail: true });
+  expect(post?.root).toBe(row.children[1]);
+  expect(post?.replyElements).toHaveLength(1);
+});
+
 it('parses standalone details without mistaking a comment ID for the post', () => {
   document.body.innerHTML = `<div class="postDetialC"><div class="listItemC"><div class="itemTop"><span class="tNum">#456</span><span class="tTime">2026-12-11 10:00</span></div><div class="itemContentBox">独立详情</div></div><div class="itemReplyC"><div class="replyItem">Alice：回复</div></div></div>`;
   const post = new TreeholeAdapter(document).parseRow(

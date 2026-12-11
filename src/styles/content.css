@@ -479,7 +479,10 @@ html.pte-compact .flow-reply-row {
 
 /* Reserve actual layout space, rather than scaling text or covering the app.
    Native fixed drawers need the same offset; their own width remains intact. */
-html.pte-enhanced #app {
+html.pte-enhanced #app,
+/* /web/ pins the whole page in a fixed container, so shrinking #app alone
+   leaves it stretched under the panel. */
+html.pte-enhanced #app > .left-container {
   box-sizing: border-box;
   width: calc(100% - var(--pte-dock-width, 0px));
   min-width: 0;

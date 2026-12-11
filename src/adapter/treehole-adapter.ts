@@ -73,12 +73,23 @@ export class TreeholeAdapter {
 
   private parseDetail(row: HTMLElement): TreeholePost | null {
     const desktop = row.matches('.sidebar-flow-item');
-    const root = directChild(row, desktop ? '.box-top' : '.listItemC');
+    // The live desktop detail has two shapes: a .box-top wrapper (older build)
+    // or a bare .box that contains the post header and body (current /web/).
+    const root = desktop
+      ? (directChild(row, '.box-top') ??
+        (Array.from(row.children).find(
+          (child) =>
+            child.matches('.box') &&
+            child.querySelector('.box-id') &&
+            child.querySelector('.box-content-detail'),
+        ) as HTMLElement | undefined) ??
+        null)
+      : directChild(row, '.listItemC');
     const body = root?.querySelector<HTMLElement>(
       desktop ? '.box-content-detail' : '.itemContentBox',
     );
     const id = root
-      ?.querySelector(desktop ? '.box-post .box-id' : '.tNum')
+      ?.querySelector(desktop ? '.box-id' : '.tNum')
       ?.textContent?.match(/\d+/)?.[0];
     if (!root || !body || !id) return null;
     const publishedAt = normalizeContent(
@@ -86,9 +97,9 @@ export class TreeholeAdapter {
     );
     const replyElements = [
       ...row.querySelectorAll<HTMLElement>(
-        desktop ? ':scope > .comment-box' : '.itemReplyC .replyItem',
+        desktop ? ':scope > .comment-box, :scope > .box:has(.box-content-detail)' : '.itemReplyC .replyItem',
       ),
-    ];
+    ].filter((reply) => reply !== root);
     const replyTexts = replyElements.map(textWithoutExtensionUi);
     const content = textWithoutExtensionUi(body);
     return {
