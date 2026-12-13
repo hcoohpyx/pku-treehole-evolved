@@ -43,7 +43,7 @@ const features: Array<{
   {
     key: 'appearance',
     name: '外观与紧凑模式',
-    description: '主题、自定义颜色和紧凑布局',
+    description: '原站主题、评论位置和紧凑布局',
   },
 ];
 
@@ -99,36 +99,20 @@ async function persist(): Promise<void> {
     <section>
       <h2>默认外观</h2>
       <label class="field">
-        <span>主题</span>
+        <span>主题（与原站同步）</span>
         <select v-model="settings.theme.mode" @change="persist">
           <option value="system">跟随系统</option>
           <option value="light">浅色模式</option>
           <option value="dark">深色模式</option>
-          <option value="custom">自定义颜色</option>
         </select>
       </label>
-      <div v-if="settings.theme.mode === 'custom'" class="color-grid">
-        <label>
-          背景
-          <input
-            v-model="settings.theme.backgroundColor"
-            type="color"
-            @change="persist"
-          />
-        </label>
-        <label>
-          文字
-          <input v-model="settings.theme.textColor" type="color" @change="persist" />
-        </label>
-        <label>
-          卡片
-          <input v-model="settings.theme.cardColor" type="color" @change="persist" />
-        </label>
-        <label>
-          回复
-          <input v-model="settings.theme.replyColor" type="color" @change="persist" />
-        </label>
-      </div>
+      <label class="field">
+        <span>评论位置</span>
+        <select v-model="settings.theme.commentPosition" @change="persist">
+          <option value="native">原版（主帖右侧）</option>
+          <option value="below">主帖下方</option>
+        </select>
+      </label>
       <label class="compact">
         <input v-model="settings.theme.compact" type="checkbox" @change="persist" />
         启用紧凑模式

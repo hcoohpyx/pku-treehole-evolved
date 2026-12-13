@@ -15,29 +15,6 @@ html.pte-theme-light {
   color-scheme: light;
 }
 
-html.pte-theme-enabled body {
-  background: var(--pte-bg) !important;
-  color: var(--pte-text) !important;
-}
-
-html.pte-theme-enabled .flow-item .box,
-html.pte-theme-enabled .flow-item .box-header,
-html.pte-theme-enabled .flow-item .box-content {
-  background: var(--pte-card) !important;
-  color: var(--pte-text) !important;
-}
-
-html.pte-theme-enabled .flow-reply,
-html.pte-theme-enabled .flow-reply .box {
-  background: var(--pte-reply) !important;
-  color: var(--pte-text) !important;
-}
-
-html.pte-theme-enabled .flow-item .box-top,
-html.pte-theme-enabled .flow-reply {
-  box-shadow: 0 2px 8px rgb(0 0 0 / 14%);
-}
-
 html.pte-compact .flow-item-row {
   margin-top: 4px !important;
   margin-bottom: 4px !important;
@@ -340,7 +317,7 @@ html.pte-compact .flow-reply-row {
 .flow-item-row.pte-reading-row {
   display: flow-root;
 }
-.pte-reading-row > .flow-reply-row {
+.pte-replies-below .pte-reading-row > .flow-reply-row {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr);
   clear: both;
@@ -350,7 +327,7 @@ html.pte-compact .flow-reply-row {
   margin: 6px 16px 0 50px !important;
   gap: 6px;
 }
-.pte-reading-row > .flow-reply-row > .flow-reply {
+.pte-replies-below .pte-reading-row > .flow-reply-row > .flow-reply {
   box-sizing: border-box;
   width: 100% !important;
   min-width: 0 !important;
@@ -444,12 +421,12 @@ html.pte-compact .flow-reply-row {
   z-index: 2147483000;
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: 64px;
+  height: 64px;
   box-sizing: border-box;
   padding: 0;
   border: 1px solid rgb(255 255 255 / 40%);
-  border-radius: 14px;
+  border-radius: 18px;
   overflow: hidden;
   background: #6750a4;
   box-shadow: 0 3px 12px rgb(40 24 72 / 24%);
@@ -563,7 +540,7 @@ html.pte-panel-open #app .sidebar-shadow {
 
 .pte-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   border-bottom: 1px solid #ddd7e3;
   background: #ffffff;
 }

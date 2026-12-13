@@ -49,23 +49,35 @@ const MAX_CALIBRATION_DISTANCE = 512;
 
 export function parseDate(value: string): Date | undefined {
   if (!value.trim()) return undefined;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(value);
   if (!match) throw new RangeError(`无效日期：${value}`);
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  const hour = Number(match[4] ?? 0);
+  const minute = Number(match[5] ?? 0);
   const date = new Date(0);
   date.setFullYear(year, month - 1, day);
-  date.setHours(0, 0, 0, 0);
+  date.setHours(hour, minute, 0, 0);
   if (
     year < 1 ||
     date.getFullYear() !== year ||
     date.getMonth() !== month - 1 ||
-    date.getDate() !== day
+    date.getDate() !== day ||
+    date.getHours() !== hour ||
+    date.getMinutes() !== minute
   ) {
     throw new RangeError(`无效日期：${value}`);
   }
   return date;
+}
+
+export function parseDateEnd(value: string): Date | undefined {
+  const end = parseDate(value);
+  if (!end) return undefined;
+  if (value.includes('T')) end.setMinutes(end.getMinutes() + 1);
+  else end.setDate(end.getDate() + 1);
+  return end;
 }
 
 function requireInteger(name: string, value: number, min: number, max: number) {
@@ -100,12 +112,13 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
- * Reads a descending, unfiltered timeline using local calendar dates and Unix
- * timestamps in seconds. Blank bounds are unbounded; the end day is inclusive.
- * Ambiguous/unordered ordinary timestamps reject rather than silently scanning
- * the entire history. During loading, all-pinned pages continue without a time
- * bound; during locating they are ambiguous. Shared PIDs are excluded from
- * cross-page order checks.
+ * Reads a descending, unfiltered timeline using local calendar dates, optional
+ * minute-precise times and Unix timestamps in seconds. Blank bounds are
+ * unbounded; a date-only end includes that day and a timed end includes that
+ * minute. Ambiguous/unordered ordinary timestamps reject rather than silently
+ * scanning the entire history. During loading, all-pinned pages continue without
+ * a time bound; during locating they are ambiguous. Shared PIDs are excluded
+ * from cross-page order checks.
  */
 export class DateHistorySession<T extends DateProbePost> {
   private readonly fromTimestamp: number;
@@ -133,12 +146,11 @@ export class DateHistorySession<T extends DateProbePost> {
 
   constructor(options: DateHistoryOptions<T>) {
     const from = parseDate(options.dateFrom);
-    const to = parseDate(options.dateTo);
-    if (from && to && from.getTime() > to.getTime()) {
+    const to = parseDateEnd(options.dateTo);
+    if (from && to && from.getTime() >= to.getTime()) {
       throw new RangeError('开始日期不能晚于结束日期');
     }
     this.fromTimestamp = from ? from.getTime() / 1000 : -Infinity;
-    if (to) to.setDate(to.getDate() + 1);
     this.endExclusive = to ? to.getTime() / 1000 : Infinity;
     this.fetchPage = options.fetchPage;
     this.fetchProbePage = options.fetchProbePage;

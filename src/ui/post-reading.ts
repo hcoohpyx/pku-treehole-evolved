@@ -1,4 +1,4 @@
-import type { TreeholePost } from '../core/model';
+import type { CommentPosition, TreeholePost } from '../core/model';
 
 interface ReadingState {
   id: string;
@@ -12,8 +12,16 @@ interface ReadingState {
 export class PostReadingEnhancer {
   private readonly states = new Map<HTMLElement, ReadingState>();
 
-  sync(post: TreeholePost, replyCount?: number): void {
-    if (post.isDetail) return;
+  sync(
+    post: TreeholePost,
+    replyCount?: number,
+    commentPosition: CommentPosition = 'below',
+  ): void {
+    if (post.isDetail || commentPosition === 'native') {
+      if (this.states.has(post.row) || post.row.classList.contains('pte-reading-row'))
+        this.restoreRow(post.row);
+      return;
+    }
     const body = post.root.querySelector<HTMLElement>('.content-fold-body');
     if (!body) return;
     let state = this.states.get(post.row);
@@ -71,6 +79,19 @@ export class PostReadingEnhancer {
       all.textContent =
         count === undefined ? '查看全部回复' : `查看全部 ${count} 条回复`;
     } else all?.remove();
+  }
+
+  private restoreRow(row: HTMLElement): void {
+    const state = this.states.get(row);
+    if (state) {
+      this.remove(row, state);
+      return;
+    }
+    row.classList.remove('pte-reading-row');
+    row.querySelector(':scope > .pte-all-replies')?.remove();
+    row
+      .querySelectorAll('.pte-reply-hidden')
+      .forEach((reply) => reply.classList.remove('pte-reply-hidden'));
   }
 
   private update(state: ReadingState): void {

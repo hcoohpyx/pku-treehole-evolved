@@ -1,5 +1,10 @@
 import type { FilterablePost, FilterSettings } from './model';
-import { countContentLength, normalizeSearchText, toLocalDateKey } from './text';
+import {
+  countContentLength,
+  normalizeSearchText,
+  toLocalDateKey,
+  toLocalDateTimeKey,
+} from './text';
 
 export function matchesFilters(post: FilterablePost, filters: FilterSettings): boolean {
   const searchText = normalizeSearchText(post.searchText);
@@ -13,8 +18,17 @@ export function matchesFilters(post: FilterablePost, filters: FilterSettings): b
   if (filters.dateFrom || filters.dateTo) {
     if (!post.date) return false;
     const dateKey = toLocalDateKey(post.date);
-    if (filters.dateFrom && dateKey < filters.dateFrom) return false;
-    if (filters.dateTo && dateKey > filters.dateTo) return false;
+    const dateTimeKey = toLocalDateTimeKey(post.date);
+    if (
+      filters.dateFrom &&
+      (filters.dateFrom.length === 10 ? dateKey : dateTimeKey) < filters.dateFrom
+    )
+      return false;
+    if (
+      filters.dateTo &&
+      (filters.dateTo.length === 10 ? dateKey : dateTimeKey) > filters.dateTo
+    )
+      return false;
   }
 
   const length = countContentLength(post.content);

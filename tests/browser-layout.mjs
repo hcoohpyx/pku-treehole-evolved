@@ -165,8 +165,8 @@ try {
   assert(await evaluate("document.querySelector('.sidebar details').open"));
   // Real trusted pointer input: dragging must not accidentally open the panel.
   const original = await rect('.pte-launcher');
-  const x = original.x + 24,
-    y = original.y + 24;
+  const x = original.x + 32,
+    y = original.y + 32;
   await send('Input.dispatchMouseEvent', {
     type: 'mousePressed',
     x,

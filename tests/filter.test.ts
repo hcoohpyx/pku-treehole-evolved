@@ -63,6 +63,23 @@ describe('matchesFilters', () => {
     expect(matchesFilters(post, filters({ dateFrom: '2026-12-11' }))).toBe(false);
   });
 
+  it('filters to minute precision and includes the whole ending minute', () => {
+    const range = filters({
+      dateFrom: '2026-12-10T11:30',
+      dateTo: '2026-12-10T12:00',
+    });
+    expect(matchesFilters(post, range)).toBe(true);
+    expect(
+      matchesFilters({ ...post, date: new Date(2026, 11, 10, 12, 0, 59) }, range),
+    ).toBe(true);
+    expect(
+      matchesFilters({ ...post, date: new Date(2026, 11, 10, 11, 29) }, range),
+    ).toBe(false);
+    expect(
+      matchesFilters({ ...post, date: new Date(2026, 11, 10, 12, 1) }, range),
+    ).toBe(false);
+  });
+
   it('filters by main content length rather than replies', () => {
     expect(matchesFilters(post, filters({ minLength: 11, maxLength: 11 }))).toBe(true);
     expect(matchesFilters(post, filters({ minLength: 12 }))).toBe(false);

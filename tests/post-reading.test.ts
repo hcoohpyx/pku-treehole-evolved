@@ -59,6 +59,24 @@ describe('native reading previews', () => {
     ).toBe(true);
   });
 
+  it('restores every native reply and removes reading controls in native position', () => {
+    const { post } = fixture();
+    reading.sync(post, 9, 'below');
+    expect(post.row.querySelectorAll('.pte-reply-hidden')).toHaveLength(2);
+    expect(post.row.querySelector('.pte-all-replies')).not.toBeNull();
+
+    reading.sync(post, 9, 'native');
+    expect(post.row.classList.contains('pte-reading-row')).toBe(false);
+    expect(post.row.querySelectorAll('.pte-reply-hidden')).toHaveLength(0);
+    expect(post.row.querySelector('.pte-all-replies')).toBeNull();
+    expect(post.row.querySelector('.pte-reading-toggle')).toBeNull();
+    expect(post.replyElements).toHaveLength(4);
+
+    reading.sync(post, 9, 'below');
+    expect(post.row.querySelectorAll('.pte-reply-hidden')).toHaveLength(2);
+    expect(post.row.querySelectorAll('.pte-all-replies')).toHaveLength(1);
+  });
+
   it('does not fold details and resets recycled rows to collapsed', () => {
     const { post } = fixture();
     reading.sync({ ...post, isDetail: true });

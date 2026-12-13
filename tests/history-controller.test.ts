@@ -10,9 +10,19 @@ const mocks = vi.hoisted(() => ({
   removeListener: vi.fn(),
   fetchPage: vi.fn(),
   fetchPid: vi.fn(),
+  fetchHot: vi.fn(),
   start: vi.fn(),
   publish: vi.fn(),
   destroy: vi.fn(),
+  themeStart: vi.fn(),
+  themeSetMode: vi.fn(),
+  themeDestroy: vi.fn(),
+  themeListener: undefined as
+    | ((state: {
+        mode: Settings['theme']['mode'];
+        effectiveMode: 'light' | 'dark';
+      }) => void)
+    | undefined,
   more: undefined as (() => void) | undefined,
 }));
 vi.mock('wxt/browser', () => ({
@@ -31,6 +41,7 @@ vi.mock('../src/adapter/treehole-api', async (original) => ({
   fetchHistoryPage: mocks.fetchPage,
   fetchHistoryProbePage: mocks.fetchPage,
   fetchHistoryByPid: mocks.fetchPid,
+  fetchDailyHotPosts: mocks.fetchHot,
 }));
 vi.mock('../src/adapter/native-history', () => ({
   NativeHistoryFeed: class {
@@ -41,6 +52,16 @@ vi.mock('../src/adapter/native-history', () => ({
     publish = mocks.publish;
     destroy = mocks.destroy;
     wake = vi.fn();
+  },
+}));
+vi.mock('../src/adapter/native-theme', () => ({
+  NativeThemeClient: class {
+    start(listener: NonNullable<typeof mocks.themeListener>) {
+      mocks.themeListener = listener;
+      mocks.themeStart(listener);
+    }
+    setMode = mocks.themeSetMode;
+    destroy = mocks.themeDestroy;
   },
 }));
 type Content = typeof import('../entrypoints/content/index');
@@ -64,7 +85,14 @@ beforeEach(() => {
       : { userData: structuredClone(DEFAULT_USER_DATA) },
   );
   mocks.set.mockResolvedValue(undefined);
+  mocks.fetchHot.mockResolvedValue({ byLikes: [], byReplies: [] });
   mocks.start.mockResolvedValue(undefined);
+  mocks.themeListener = undefined;
+  mocks.themeSetMode.mockImplementation(async (mode: Settings['theme']['mode']) => {
+    const state = { mode, effectiveMode: mode === 'dark' ? 'dark' : 'light' } as const;
+    mocks.themeListener?.(state);
+    return state;
+  });
   Object.defineProperty(Element.prototype, 'scrollIntoView', {
     configurable: true,
     value: vi.fn(),
@@ -262,40 +290,38 @@ describe('date session with native list rendering', () => {
   });
 });
 
-it('follows live system appearance only in system mode and cleans up listeners', async () => {
-  const media = Object.assign(new EventTarget(), { matches: true });
-  const add = vi.spyOn(media, 'addEventListener');
-  const remove = vi.spyOn(media, 'removeEventListener');
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn(() => media),
-  );
+it('mirrors native theme changes, forwards selections, and cleans up the bridge', async () => {
+  const media = vi.fn();
+  vi.stubGlobal('matchMedia', media);
   settings.theme.mode = 'system';
   settings.filters.dateFrom = settings.filters.dateTo = '';
   await init();
-  expect(add).toHaveBeenCalledWith('change', expect.any(Function));
+  expect(mocks.themeStart).toHaveBeenCalledOnce();
+  expect(media).not.toHaveBeenCalled();
+
+  mocks.themeListener!({ mode: 'dark', effectiveMode: 'dark' });
   expect(document.documentElement.classList.contains('pte-theme-dark')).toBe(true);
   expect(document.documentElement.style.getPropertyValue('--pte-bg')).toBe('#121212');
-  media.matches = false;
-  media.dispatchEvent(new Event('change'));
-  expect(document.documentElement.classList.contains('pte-theme-light')).toBe(true);
-  expect(document.documentElement.style.getPropertyValue('--pte-bg')).toBe('#f5f6f8');
+
   const manual = structuredClone(settings);
-  manual.theme.mode = 'dark';
+  manual.theme.mode = 'light';
   change(manual);
-  media.dispatchEvent(new Event('change'));
+  await Promise.resolve();
+  expect(mocks.themeSetMode).toHaveBeenCalledWith('light');
+  expect(document.documentElement.classList.contains('pte-theme-light')).toBe(true);
+
+  mocks.themeListener!({ mode: 'system', effectiveMode: 'dark' });
   expect(document.documentElement.classList.contains('pte-theme-dark')).toBe(true);
-  manual.theme.mode = 'system';
-  manual.features.appearance = false;
-  change(manual);
-  media.matches = true;
-  media.dispatchEvent(new Event('change'));
+  const disabled = structuredClone(settings);
+  disabled.theme.mode = 'system';
+  disabled.features.appearance = false;
+  change(disabled);
   expect(document.documentElement.classList.contains('pte-theme-enabled')).toBe(false);
   expect(document.documentElement.classList.contains('pte-theme-dark')).toBe(false);
   expect(mocks.fetchPage).not.toHaveBeenCalled();
   controller!.destroy();
   controller = undefined;
-  expect(remove).toHaveBeenCalledWith('change', add.mock.calls[0]![1]);
+  expect(mocks.themeDestroy).toHaveBeenCalledOnce();
 });
 
 it('does not mount or request when destroyed before settings finish loading', async () => {

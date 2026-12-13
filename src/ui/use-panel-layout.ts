@@ -4,7 +4,7 @@ export interface LauncherPosition {
   x: number;
   y: number;
 }
-const SIZE = 48;
+const SIZE = 64;
 const MARGIN = 12;
 const clamp = (value: number, max = 1) => Math.max(0, Math.min(max, value));
 

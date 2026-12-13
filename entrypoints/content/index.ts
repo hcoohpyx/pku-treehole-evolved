@@ -3,12 +3,16 @@ import { browser } from 'wxt/browser';
 import { TreeholeAdapter } from '../../src/adapter/treehole-adapter';
 import { fetchFullPostText } from '../../src/adapter/full-post';
 import { NativeHistoryFeed } from '../../src/adapter/native-history';
+import { NativeThemeClient } from '../../src/adapter/native-theme';
+import type { NativeThemeState } from '../../src/adapter/native-theme-protocol';
 import {
+  fetchDailyHotPosts,
   fetchHistoryByPid,
   fetchHistoryPage,
   fetchHistoryProbePage,
   type HistoryPost,
 } from '../../src/adapter/treehole-api';
+import { openNativeDetail } from '../../src/adapter/native-detail';
 import {
   DateHistorySession,
   parseDate,
@@ -76,6 +80,8 @@ export class TreeholeController {
     historyActive: false,
     historyComplete: false,
     historyProgress: null,
+    hotStatus: 'loading',
+    hotPosts: { byLikes: [], byReplies: [] },
   });
   private readonly panelApp = createApp(ContentPanel, {
     state: this.panelState,
@@ -94,6 +100,7 @@ export class TreeholeController {
   private historySession:
     DateHistorySession<HistoryPost> | PidHistorySession<HistoryPost> | null = null;
   private historyAbort: AbortController | null = null;
+  private hotAbort: AbortController | null = null;
   private historyView: HistoryResultsView | null = null;
   private readonly reading = new PostReadingEnhancer();
   private readonly historyPosts = new Map<string, HistoryPost>();
@@ -102,7 +109,8 @@ export class TreeholeController {
   private historyHasResultMessage = false;
   private historyScrolled = false;
   private historyEmptyBatches = 0;
-  private systemTheme: MediaQueryList | null = null;
+  private readonly nativeTheme = new NativeThemeClient();
+  private nativeEffectiveTheme: 'light' | 'dark' = 'light';
   private destroyed = false;
   private fullCopyAbort: AbortController | null = null;
   private panelMounted = false;
@@ -135,22 +143,27 @@ export class TreeholeController {
     document.body.append(this.host);
     this.panelApp.mount(this.host);
     this.panelMounted = true;
-    this.systemTheme = window.matchMedia?.('(prefers-color-scheme: dark)') ?? null;
-    this.systemTheme?.addEventListener('change', this.handleSystemThemeChange);
+    this.nativeEffectiveTheme = document.documentElement.classList.contains('root-dark-mode')
+      ? 'dark'
+      : 'light';
     document.addEventListener('click', this.handlePostAction, true);
     browser.storage.onChanged.addListener(this.handleStorageChange);
+    this.nativeTheme.start(this.acceptNativeTheme);
     this.applyAppearance();
     this.adapter.start((posts) => this.addPosts(posts));
+    void this.loadDailyHot();
     this.refreshPosts();
   }
 
   destroy(): void {
     this.destroyed = true;
     this.reading.destroy();
+    this.nativeTheme.destroy();
     this.fullCopyAbort?.abort();
-    this.systemTheme?.removeEventListener('change', this.handleSystemThemeChange);
     this.historyAbort?.abort();
     this.historyAbort = null;
+    this.hotAbort?.abort();
+    this.hotAbort = null;
     this.historyView?.destroy();
     this.historyFeed?.destroy();
     this.posts.forEach((post) =>
@@ -170,6 +183,29 @@ export class TreeholeController {
   private syncPanelState(): void {
     this.panelState.settings = this.settings;
     this.panelState.data = this.data;
+  }
+
+  private async loadDailyHot(): Promise<void> {
+    if (this.hotAbort || this.destroyed) return;
+    const controller = new AbortController();
+    this.hotAbort = controller;
+    this.panelState.hotStatus = 'loading';
+    this.panelState.hotError = '';
+    this.panelState.hotPosts = { byLikes: [], byReplies: [] };
+    try {
+      const hotPosts = await fetchDailyHotPosts(controller.signal);
+      if (controller.signal.aborted || this.destroyed) return;
+      this.panelState.hotPosts = hotPosts;
+      this.panelState.hotStatus = 'ready';
+    } catch (error) {
+      if (!controller.signal.aborted && !this.destroyed) {
+        this.panelState.hotError =
+          error instanceof Error ? error.message : '加载失败，请稍后重试。';
+        this.panelState.hotStatus = 'error';
+      }
+    } finally {
+      if (this.hotAbort === controller) this.hotAbort = null;
+    }
   }
 
   onLocationChange(url = new URL(location.href)): void {
@@ -207,7 +243,11 @@ export class TreeholeController {
 
     const refresh = (post: TreeholePost): boolean => {
       syncPostActions(post, this.settings, this.data, this.panelState.activeFolderId);
-      this.reading.sync(post, this.historyPosts.get(post.id)?.replyCount);
+      this.reading.sync(
+        post,
+        this.historyPosts.get(post.id)?.replyCount,
+        this.settings.theme.commentPosition,
+      );
       const matches =
         detail ||
         post.isDetail ||
@@ -578,27 +618,36 @@ export class TreeholeController {
     if (message !== undefined) this.panelState.autoLoadMessage = message;
   }
 
-  private readonly handleSystemThemeChange = (): void => {
-    if (!this.destroyed && this.settings.theme.mode === 'system')
-      this.applyAppearance();
+  private readonly acceptNativeTheme = (state: NativeThemeState): void => {
+    if (this.destroyed) return;
+    this.nativeEffectiveTheme = state.effectiveMode;
+    if (this.settings.theme.mode !== state.mode) {
+      this.settings = {
+        ...this.settings,
+        theme: { ...this.settings.theme, mode: state.mode },
+      };
+      this.syncPanelState();
+      void saveSettings(this.settings).catch(() => {
+        if (!this.destroyed) this.toast('原站主题已同步，但扩展设置保存失败');
+      });
+    }
+    this.applyAppearance();
   };
 
   private applyAppearance(): void {
     const root = document.documentElement;
     const enabled = this.settings.features.appearance;
-    const dark =
-      this.settings.theme.mode === 'dark' ||
-      (this.settings.theme.mode === 'system' && this.systemTheme?.matches === true);
+    const dark = this.nativeEffectiveTheme === 'dark';
     root.classList.toggle('pte-theme-enabled', enabled);
     root.classList.toggle('pte-theme-dark', enabled && dark);
     root.classList.toggle('pte-theme-light', enabled && !dark);
     root.classList.toggle('pte-compact', enabled && this.settings.theme.compact);
+    root.classList.toggle(
+      'pte-replies-below',
+      this.settings.theme.commentPosition === 'below',
+    );
 
-    const colors = dark
-      ? DARK_COLORS
-      : this.settings.theme.mode === 'custom'
-        ? this.settings.theme
-        : LIGHT_COLORS;
+    const colors = dark ? DARK_COLORS : LIGHT_COLORS;
     root.style.setProperty('--pte-bg', colors.backgroundColor);
     root.style.setProperty('--pte-text', colors.textColor);
     root.style.setProperty('--pte-card', colors.cardColor);
@@ -715,11 +764,25 @@ export class TreeholeController {
   }
 
   private async updateSettings(settings: Settings): Promise<void> {
-    this.settings = settings;
+    const next = normalizeSettings(settings);
+    if (next.theme.mode !== this.settings.theme.mode) {
+      try {
+        await this.nativeTheme.setMode(next.theme.mode);
+      } catch (error) {
+        this.settings = {
+          ...this.settings,
+          theme: { ...this.settings.theme },
+        };
+        this.syncPanelState();
+        this.toast(error instanceof Error ? error.message : '原站主题切换失败');
+        return;
+      }
+    }
+    this.settings = next;
     this.syncPanelState();
     this.applyAppearance();
     this.refreshPosts();
-    await saveSettings(settings);
+    await saveSettings(next);
   }
 
   private async updateData(data: UserData): Promise<void> {
@@ -826,6 +889,20 @@ export class TreeholeController {
       case 'load-history':
         await this.resumeHistory();
         break;
+      case 'retry-hot':
+        await this.loadDailyHot();
+        break;
+      case 'open-hot':
+        try {
+          await openNativeDetail(command.pid);
+        } catch (error) {
+          if (!this.destroyed) {
+            this.toast(
+              error instanceof Error ? error.message : '打开帖子失败，请稍后重试',
+            );
+          }
+        }
+        break;
       case 'locate': {
         const post = [...this.posts.values()].find(
           (post) => post.id === command.postId,
@@ -850,12 +927,30 @@ export class TreeholeController {
   ): void => {
     if (areaName !== 'local') return;
     if (changes[SETTINGS_KEY]?.newValue) {
-      this.settings = normalizeSettings(
+      const previousMode = this.settings.theme.mode;
+      const next = normalizeSettings(
         changes[SETTINGS_KEY].newValue as Partial<Settings>,
       );
+      this.settings = next;
       this.syncPanelState();
       this.applyAppearance();
       this.refreshPosts();
+      if (next.theme.mode !== previousMode) {
+        const requestedMode = next.theme.mode;
+        void this.nativeTheme.setMode(requestedMode).catch((error: unknown) => {
+          if (this.destroyed) return;
+          if (this.settings.theme.mode === requestedMode) {
+            this.settings = {
+              ...this.settings,
+              theme: { ...this.settings.theme, mode: previousMode },
+            };
+            this.syncPanelState();
+            this.applyAppearance();
+            void saveSettings(this.settings);
+          }
+          this.toast(error instanceof Error ? error.message : '原站主题切换失败');
+        });
+      }
     }
     if (changes[USER_DATA_KEY]?.newValue) {
       this.data = normalizeUserData(

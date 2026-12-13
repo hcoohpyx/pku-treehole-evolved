@@ -91,7 +91,7 @@ describe('launcher and dock', () => {
     expect(document.documentElement.style.getPropertyValue('--pte-dock-width')).toBe(
       '0px',
     );
-    expect(parseFloat(layout.launcherStyle.value.left)).toBeLessThan(400 - 48);
-    expect(parseFloat(layout.launcherStyle.value.top)).toBeLessThan(700 - 48);
+    expect(parseFloat(layout.launcherStyle.value.left)).toBeLessThan(400 - 64);
+    expect(parseFloat(layout.launcherStyle.value.top)).toBeLessThan(700 - 64);
   });
 });

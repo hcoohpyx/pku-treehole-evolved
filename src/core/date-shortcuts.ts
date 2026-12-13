@@ -1,9 +1,10 @@
 export type DateShortcut = 'today' | 'yesterday' | 'last7' | 'previous' | 'next';
 
 function parseDay(value: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}T12:00:00`);
-  return Number.isFinite(date.getTime()) && formatDay(date) === value ? date : null;
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d)?$/.exec(value);
+  if (!match) return null;
+  const date = new Date(`${match[1]}T12:00:00`);
+  return Number.isFinite(date.getTime()) && formatDay(date) === match[1] ? date : null;
 }
 
 function formatDay(date: Date): string {
@@ -15,10 +16,16 @@ function shiftDay(value: string, days: number): string | null {
   if (!date) return null;
   // Calendar days, not 24-hour durations (DST can shorten or lengthen a day).
   date.setDate(date.getDate() + days);
-  return date.getFullYear() >= 1 && date.getFullYear() <= 9999 ? formatDay(date) : null;
+  return date.getFullYear() >= 1 && date.getFullYear() <= 9999
+    ? formatDay(date) + value.slice(10)
+    : null;
 }
 
-/** Shift both bounds one day, preserving open bounds and the interval's length. */
+function wholeDay(day: string): { dateFrom: string; dateTo: string } {
+  return { dateFrom: `${day}T00:00`, dateTo: `${day}T23:59` };
+}
+
+/** Shift both bounds one day, preserving times, open bounds and interval length. */
 export function applyDateShortcut(
   action: DateShortcut,
   dateFrom: string,
@@ -26,17 +33,22 @@ export function applyDateShortcut(
   now = new Date(),
 ): { dateFrom: string; dateTo: string } | null {
   const today = formatDay(now);
-  if (action === 'today') return { dateFrom: today, dateTo: today };
+  if (action === 'today') return wholeDay(today);
   if (action === 'yesterday') {
     const yesterday = shiftDay(today, -1);
-    return yesterday ? { dateFrom: yesterday, dateTo: yesterday } : null;
+    return yesterday ? wholeDay(yesterday) : null;
   }
   if (action === 'last7') {
     const start = shiftDay(today, -6);
-    return start ? { dateFrom: start, dateTo: today } : null;
+    return start ? { dateFrom: `${start}T00:00`, dateTo: `${today}T23:59` } : null;
   }
-  if (dateFrom && dateTo && dateFrom > dateTo) return null;
-  if (!dateFrom && !dateTo) dateFrom = dateTo = today;
+  const startKey = dateFrom.length === 10 ? `${dateFrom}T00:00` : dateFrom;
+  const endKey = dateTo.length === 10 ? `${dateTo}T23:59` : dateTo;
+  if (dateFrom && dateTo && startKey > endKey) return null;
+  if (!dateFrom && !dateTo) {
+    dateFrom = `${today}T00:00`;
+    dateTo = `${today}T23:59`;
+  }
   const delta = action === 'previous' ? -1 : 1;
   const start = dateFrom ? shiftDay(dateFrom, delta) : '';
   const end = dateTo ? shiftDay(dateTo, delta) : '';

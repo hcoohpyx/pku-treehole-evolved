@@ -1,4 +1,5 @@
 import type { DateProbePost } from '../core/date-page-probe';
+import type { HotPost } from '../core/model';
 
 export interface HistoryPost extends DateProbePost {
   /** Original API record for the site's own list normalization and renderer. */
@@ -133,4 +134,62 @@ export function fetchHistoryProbePage(
   signal: AbortSignal,
 ): Promise<HistoryPost[]> {
   return fetchHistoryPage(page, signal, true);
+}
+
+export interface DailyHotPosts {
+  byLikes: HotPost[];
+  byReplies: HotPost[];
+}
+
+export async function fetchDailyHotPosts(
+  signal: AbortSignal,
+  now = new Date(),
+  fetchPage: typeof fetchHistoryProbePage = fetchHistoryProbePage,
+): Promise<DailyHotPosts> {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  const fromTimestamp = start.getTime() / 1000;
+  const endTimestamp = end.getTime() / 1000;
+  const today = new Map<
+    number,
+    { pid: number; content: string; timestamp: number; likeCount: number; replyCount: number }
+  >();
+
+  for (let page = 1; ; page += 1) {
+    const batch = await fetchPage(page, signal);
+    signal.throwIfAborted();
+    if (!batch.length) break;
+    let reachedPreviousDay = false;
+    for (const post of batch) {
+      if (!post.isTop && post.timestamp < fromTimestamp) reachedPreviousDay = true;
+      if (post.timestamp < fromTimestamp || post.timestamp >= endTimestamp) continue;
+      const likeCount = Number(post.native?.praise_num);
+      if (!Number.isSafeInteger(likeCount) || likeCount < 0) {
+        throw new Error('原站点赞数据格式已变化，无法生成今日热帖');
+      }
+      today.set(post.pid, {
+        pid: post.pid,
+        content: post.content,
+        timestamp: post.timestamp,
+        likeCount,
+        replyCount: post.replyCount,
+      });
+    }
+    if (reachedPreviousDay) break;
+  }
+
+  const posts = [...today.values()];
+  const rankedPosts = (metric: 'likeCount' | 'replyCount'): HotPost[] =>
+    [...posts]
+      .sort(
+        (left, right) =>
+          right[metric] - left[metric] ||
+          right.timestamp - left.timestamp ||
+          right.pid - left.pid,
+      )
+      .slice(0, 10)
+      .map(({ pid, content }) => ({ pid, content }));
+  return { byLikes: rankedPosts('likeCount'), byReplies: rankedPosts('replyCount') };
 }

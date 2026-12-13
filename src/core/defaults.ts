@@ -20,11 +20,8 @@ export const DEFAULT_SETTINGS: Settings = {
   filters: { ...DEFAULT_FILTERS },
   savedRules: [],
   theme: {
-    mode: 'light',
-    backgroundColor: '#f5f6f8',
-    textColor: '#24292f',
-    cardColor: '#ffffff',
-    replyColor: '#f0f2f5',
+    mode: 'system',
+    commentPosition: 'below',
     compact: false,
   },
 };

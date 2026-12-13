@@ -1,4 +1,5 @@
-export type ThemeMode = 'light' | 'dark' | 'custom' | 'system';
+export type ThemeMode = 'light' | 'dark' | 'system';
+export type CommentPosition = 'native' | 'below';
 
 export interface FeatureSettings {
   search: boolean;
@@ -24,10 +25,7 @@ export interface SavedFilterRule {
 
 export interface ThemeSettings {
   mode: ThemeMode;
-  backgroundColor: string;
-  textColor: string;
-  cardColor: string;
-  replyColor: string;
+  commentPosition: CommentPosition;
   compact: boolean;
 }
 
@@ -98,7 +96,14 @@ export type PanelCommand =
   | { type: 'restore-hidden'; postId: string }
   | { type: 'stop-auto-load' }
   | { type: 'load-history' }
+  | { type: 'retry-hot' }
+  | { type: 'open-hot'; pid: number }
   | { type: 'locate'; postId: string };
+
+export interface HotPost {
+  pid: number;
+  content: string;
+}
 
 export interface PanelState {
   launcherPosition?: { x: number; y: number };
@@ -113,4 +118,7 @@ export interface PanelState {
   historyComplete: boolean;
   historyProgress: number | null;
   historyPauseReason?: 'stopped' | 'error' | 'filtered' | null;
+  hotStatus: 'loading' | 'ready' | 'error';
+  hotError?: string;
+  hotPosts: { byLikes: HotPost[]; byReplies: HotPost[] };
 }

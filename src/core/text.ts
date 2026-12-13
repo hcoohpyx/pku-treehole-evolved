@@ -51,3 +51,9 @@ export function toLocalDateKey(date: Date): string {
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
+
+export function toLocalDateTimeKey(date: Date): string {
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${toLocalDateKey(date)}T${hours}:${minutes}`;
+}

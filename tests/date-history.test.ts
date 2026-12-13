@@ -167,6 +167,23 @@ describe('DateHistorySession', () => {
     expect(fetchPage.mock.calls.slice(-2).map(([page]) => page)).toEqual([3, 2]);
   });
 
+  it('uses the same locating and loading flow with minute-precise bounds', async () => {
+    const minute = timestamp('2026-12-11T09:30:00');
+    const fetchPage = pages([
+      post(6, minute + 60),
+      post(5, minute + 59.999),
+      post(4, minute + 30),
+      post(3, minute),
+      post(2, minute - 0.001),
+    ]);
+    const result = await session(fetchPage, {
+      dateFrom: '2026-12-11T09:30',
+      dateTo: '2026-12-11T09:30',
+    }).loadMore(signal());
+    expect(result.posts.map((item) => item.pid)).toEqual([5, 4, 3]);
+    expect(result.complete).toBe(true);
+  });
+
   it('reports committed batch progress without counting overlap reads and resets on continuation', async () => {
     const progress: DateHistoryProgress[] = [];
     const history = session(
@@ -699,7 +716,7 @@ describe('DateHistorySession', () => {
     expect(options.fetchPage).not.toHaveBeenCalled();
   });
 
-  it.each(['2024-02-29', '2000-02-29', '0001-01-01', '0099-12-31'])(
+  it.each(['2024-02-29', '2000-02-29', '0001-01-01', '0099-12-31', '2026-12-11T23:59'])(
     'accepts real calendar date %s',
     (date) => {
       expect(() => session(pages([]), { dateFrom: date, dateTo: date })).not.toThrow();
@@ -716,6 +733,8 @@ describe('DateHistorySession', () => {
     '2026-1-01',
     '0000-01-01',
     'not-a-date',
+    '2026-12-11T24:00',
+    '2026-12-11T12:60',
     '2026-12-11T00:00:00',
   ])('rejects invalid calendar date %s at either bound', (date) => {
     expect(() => session(pages([]), { dateFrom: date })).toThrow('无效日期');
@@ -726,6 +745,12 @@ describe('DateHistorySession', () => {
     expect(() => session(pages([]), { dateFrom: '2026-12-12' })).toThrow(
       '开始日期不能晚于结束日期',
     );
+    expect(() =>
+      session(pages([]), {
+        dateFrom: '2026-12-11T12:01',
+        dateTo: '2026-12-11T12:00',
+      }),
+    ).toThrow('开始日期不能晚于结束日期');
   });
 
   it.each([

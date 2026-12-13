@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  fetchDailyHotPosts,
   fetchHistoryPage,
   fetchHistoryByPid,
   parseHistoryResponse,
+  type HistoryPost,
 } from '../src/adapter/treehole-api';
 
 const sample = {
@@ -128,5 +130,98 @@ describe('PID history endpoint', () => {
       vi.fn().mockResolvedValue({ ok: true, json: async () => wrap([]) }),
     );
     expect(await fetchHistoryByPid(456, new AbortController().signal)).toBeNull();
+  });
+});
+
+describe('daily hot posts', () => {
+  const now = new Date(2026, 11, 12, 18);
+  const time = (day: number, hour: number) =>
+    new Date(2026, 11, day, hour).getTime() / 1000;
+  const post = (
+    pid: number,
+    praiseNum: number,
+    replyCount: number,
+    timestamp: number,
+    isTop = false,
+    content = `帖子 ${pid} 正文`,
+  ): HistoryPost => ({
+    pid,
+    timestamp,
+    isTop,
+    content,
+    replies: [`评论 ${pid}`],
+    replyCount,
+    native: { praise_num: praiseNum },
+  });
+  const entry = (pid: number) => ({ pid, content: `帖子 ${pid} 正文` });
+
+  it('loads today across pages and ranks posts by likes or replies', async () => {
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce([
+        post(101, 3, 20, time(12, 10)),
+        post(90, 100, 100, time(11, 23), true),
+        post(102, 9, 2, time(12, 11)),
+      ])
+      .mockResolvedValueOnce([
+        post(103, 9, 5, time(12, 12)),
+        post(91, 50, 50, time(11, 22)),
+      ]);
+
+    await expect(
+      fetchDailyHotPosts(new AbortController().signal, now, fetchPage),
+    ).resolves.toEqual({
+      byLikes: [entry(103), entry(102), entry(101)],
+      byReplies: [entry(101), entry(103), entry(102)],
+    });
+    expect(fetchPage.mock.calls.map((call) => call[0])).toEqual([1, 2]);
+  });
+
+  it('deduplicates IDs when timeline drift repeats a post on a later page', async () => {
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce([
+        post(101, 1, 2, time(12, 10)),
+        post(102, 5, 3, time(12, 11)),
+      ])
+      .mockResolvedValueOnce([
+        post(101, 8, 2, time(12, 10)),
+        post(91, 50, 50, time(11, 22)),
+      ]);
+
+    await expect(
+      fetchDailyHotPosts(new AbortController().signal, now, fetchPage),
+    ).resolves.toEqual({
+      byLikes: [entry(101), entry(102)],
+      byReplies: [entry(102), entry(101)],
+    });
+  });
+
+  it('keeps only the top ten posts in each ranking', async () => {
+    const fetchPage = vi.fn().mockResolvedValueOnce([
+      ...Array.from({ length: 12 }, (_, index) =>
+        post(200 + index, index, 12 - index, time(12, 12) - index),
+      ),
+      post(99, 100, 100, time(11, 23)),
+    ]);
+
+    const result = await fetchDailyHotPosts(
+      new AbortController().signal,
+      now,
+      fetchPage,
+    );
+    expect(result.byLikes).toEqual(
+      Array.from({ length: 10 }, (_, index) => entry(211 - index)),
+    );
+    expect(result.byReplies).toEqual(
+      Array.from({ length: 10 }, (_, index) => entry(200 + index)),
+    );
+  });
+
+  it('fails instead of inventing likes when the API schema changes', async () => {
+    const item = { ...post(101, 1, 2, time(12, 10)), native: {} };
+    await expect(
+      fetchDailyHotPosts(new AbortController().signal, now, async () => [item]),
+    ).rejects.toThrow('点赞数据格式');
   });
 });

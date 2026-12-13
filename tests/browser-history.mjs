@@ -54,6 +54,58 @@ const posts = Array.from({ length: 72 }, (_, i) => ({
     text: `回复 ${i}-${j}`,
   })),
 }));
+let hotFixture = false;
+const hotDay =
+  Date.parse(
+    `${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })}T12:00:00+08:00`,
+  ) / 1000;
+const hotTime = (dayOffset, hour) => hotDay + dayOffset * 86400 + (hour - 12) * 3600;
+const hotPosts = [
+  {
+    pid: 7001,
+    timestamp: hotTime(0, 12),
+    text: '热帖一',
+    praise_num: 5,
+    reply: 9,
+    is_top: 0,
+    comment_list: [{ text: '热帖评论不应显示' }],
+  },
+  {
+    pid: 7002,
+    timestamp: hotTime(0, 11),
+    text: `热帖二${'，很长的正文'.repeat(30)}`,
+    praise_num: 30,
+    reply: 1,
+    is_top: 0,
+    comment_list: [{ text: '热帖评论不应显示' }],
+  },
+  {
+    pid: 7003,
+    timestamp: hotTime(0, 10),
+    text: '热帖三',
+    praise_num: 20,
+    reply: 4,
+    is_top: 0,
+    comment_list: [{ text: '热帖评论不应显示' }],
+  },
+  {
+    pid: 7004,
+    timestamp: hotTime(0, 9),
+    text: '第四名正文不应显示',
+    praise_num: 1,
+    reply: 0,
+    is_top: 0,
+    comment_list: [{ text: '热帖评论不应显示' }],
+  },
+  {
+    pid: 7000,
+    timestamp: hotTime(-1, 12),
+    text: '昨日帖',
+    praise_num: 100,
+    reply: 100,
+    is_top: 0,
+  },
+];
 const html = `<!doctype html><html><meta charset="UTF-8"><title>Native history fixture</title><style>body{margin:0}.app-wrapper-box{height:90vh;overflow:auto}.flow-item-row{margin:12px;padding:12px;background:#eee;min-height:100px}.sidebar{position:fixed;right:0;top:0;width:500px;background:white}</style><div id="app"><div class="app-wrapper-box"><div id="eagleMapContainer"><div id="table_list"></div></div></div></div><script src="/fixture-native.js"></script></html>`;
 const site = `
 const legacy=location.pathname==='/web/';
@@ -140,7 +192,9 @@ try {
       await delay(150);
       const page = Number(url.searchParams.get('page') || 1),
         limit = Number(url.searchParams.get('limit') || 10),
-        list = posts.slice((page - 1) * limit, page * limit);
+        source =
+          hotFixture && url.pathname === '/chapi/api/v3/hole/list' ? hotPosts : posts,
+        list = source.slice((page - 1) * limit, page * limit);
       body = JSON.stringify(
         url.pathname === '/api/pku_hole'
           ? {
@@ -197,15 +251,73 @@ try {
     mobile: false,
   });
   await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Shanghai' });
+  hotFixture = true;
+  await send('Page.navigate', { url: 'https://treehole.pku.edu.cn/ch/web/pc/index' });
+  await waitFor(`document.querySelector('[aria-label="打开树洞增强面板"]')`);
+  await evaluate(`document.querySelector('[aria-label="打开树洞增强面板"]').click()`);
+  await waitFor(`document.querySelector('.pte-panel')`);
+  await evaluate(
+    `[...document.querySelectorAll('.pte-tabs button')].find(button=>button.textContent.trim()==='热帖').click()`,
+  );
+  await waitFor(`document.querySelectorAll('.pte-hot-id').length===4`);
+  assert(
+    await evaluate(
+      `document.querySelector('.pte-hot-date')?.textContent.trim()===new Date().toLocaleDateString('sv-SE')`,
+    ),
+  );
+  const hotIds = () =>
+    evaluate(
+      `[...document.querySelectorAll('.pte-hot-id')].map(button=>button.textContent.trim())`,
+    );
+  assert.deepEqual(await hotIds(), ['#7002', '#7003', '#7001', '#7004']);
+  assert.deepEqual(
+    await evaluate(
+      `[...document.querySelectorAll('.pte-hot-rank')].map(rank=>rank.textContent.trim())`,
+    ),
+    ['1', '2', '3', '4'],
+  );
+  assert.deepEqual(
+    await evaluate(
+      `[...document.querySelectorAll('.pte-hot-content')].map(content=>content.textContent.trim().slice(0,3))`,
+    ),
+    ['热帖二', '热帖三', '热帖一'],
+  );
+  assert(
+    await evaluate(
+      `document.querySelectorAll('.pte-hot-item')[3].querySelector('.pte-hot-content')===null && !document.querySelector('.pte-hot-list').textContent.includes('第四名正文不应显示') && !document.querySelector('.pte-hot-list').textContent.includes('热帖评论不应显示')`,
+    ),
+  );
+  assert(
+    await evaluate(
+      `getComputedStyle(document.querySelector('.pte-hot-content')).webkitLineClamp==='2'`,
+    ),
+  );
+  assert(
+    await evaluate(`(()=>{
+      const rows=[...document.querySelectorAll('.pte-hot-item')].map(item=>item.getBoundingClientRect());
+      return rows.every((row,index)=>row.left===rows[0].left && (index===0 || row.top>rows[index-1].top));
+    })()`),
+  );
+  await evaluate(
+    `[...document.querySelectorAll('.pte-hot-metrics button')].find(button=>button.textContent.trim()==='按评论').click()`,
+  );
+  assert.deepEqual(await hotIds(), ['#7001', '#7003', '#7002', '#7004']);
+  assert(
+    await evaluate(
+      `[...document.querySelectorAll('.pte-hot-id')].every(button=>/^#\\d+$/.test(button.textContent.trim()))`,
+    ),
+  );
+  hotFixture = false;
+  console.log('PASS automatic today pagination and like/reply rankings with previews');
   for (const route of ['/ch/web/pc/index', '/web/']) {
     await send('Page.navigate', { url: 'https://treehole.pku.edu.cn' + route });
     await waitFor(
       `document.querySelector('[aria-label="打开树洞增强面板"]') && document.querySelector('[data-native-rendered]')`,
     );
     await evaluate(`document.querySelector('[aria-label="打开树洞增强面板"]').click()`);
-    await waitFor(`document.querySelectorAll('input[type=date]').length===2`);
+    await waitFor(`document.querySelectorAll('input[type=datetime-local]').length===2`);
     await evaluate(
-      `document.querySelectorAll('input[type=date]').forEach(input=>{input.value='2026-12-10';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));})`,
+      `document.querySelectorAll('input[type=datetime-local]').forEach((input,index)=>{input.value=index===0?'2026-12-10T00:00':'2026-12-10T23:59';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));})`,
     );
     await waitFor(`document.querySelector('.pte-history-skeletons')?.hidden===false`);
     assert.equal(
@@ -299,8 +411,21 @@ try {
     await evaluate(`document.querySelector('#table_list .pte-all-replies').click()`);
     await waitFor(`document.querySelector('.sidebar-flow-item .pte-post-actions')`);
     assert.equal(await evaluate('window.nativeDetails'), 1);
+    await evaluate(`document.getElementById('close-native').click()`);
     await evaluate(
-      `document.getElementById('close-native').click();document.querySelectorAll('input[type=date]').forEach(input=>{input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));})`,
+      `document.querySelectorAll('input[type=datetime-local]').forEach((input,index)=>{input.value=index===0?'2026-12-10T01:30':'2026-12-10T03:00';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));})`,
+    );
+    await waitFor(
+      `document.querySelectorAll('[data-native-rendered]').length===2 && document.querySelector('#table_list .box-id')?.textContent==='#956'`,
+    );
+    assert.deepEqual(
+      await evaluate(
+        `Array.from(document.querySelectorAll('#table_list .box-id'),node=>node.textContent)`,
+      ),
+      ['#956', '#955'],
+    );
+    await evaluate(
+      `document.querySelectorAll('input[type=datetime-local]').forEach(input=>{input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));})`,
     );
     await waitFor(
       `!document.querySelector('.pte-history') && document.querySelector('#table_list .box-id')?.textContent==='#1000'`,

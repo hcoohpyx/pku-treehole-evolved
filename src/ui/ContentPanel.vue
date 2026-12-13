@@ -12,6 +12,7 @@ import type {
   Settings,
   ThemeMode,
   ThemeSettings,
+  CommentPosition,
 } from '../core/model';
 
 const props = defineProps<{
@@ -36,7 +37,10 @@ const {
   () => props.state.launcherPosition,
   (position) => emit('command', { type: 'move-launcher', position }),
 );
-const activeTab = ref<'filters' | 'favorites' | 'manage' | 'appearance'>('filters');
+const activeTab = ref<'filters' | 'hot' | 'favorites' | 'manage' | 'appearance'>(
+  'filters',
+);
+const hotMetric = ref<'likes' | 'replies'>('likes');
 const excludeInput = ref('');
 const dateFrom = ref('');
 const dateTo = ref('');
@@ -44,11 +48,8 @@ const minLength = ref('');
 const maxLength = ref('');
 const ruleName = ref('');
 const folderName = ref('');
-const themeMode = ref<ThemeMode>('light');
-const backgroundColor = ref('#f5f6f8');
-const textColor = ref('#24292f');
-const cardColor = ref('#ffffff');
-const replyColor = ref('#f0f2f5');
+const themeMode = ref<ThemeMode>('system');
+const commentPosition = ref<CommentPosition>('below');
 const compact = ref(false);
 const dateShortcutError = ref('');
 
@@ -76,6 +77,17 @@ const activeFolder = computed(
       (folder) => folder.id === props.state.activeFolderId,
     ) ?? props.state.data.folders[0],
 );
+const visibleHotPosts = computed(
+  () => props.state.hotPosts[hotMetric.value === 'likes' ? 'byLikes' : 'byReplies'],
+);
+
+function hotDateLabel(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 const hiddenPostIds = computed(() =>
   [...props.state.data.hiddenPostIds].slice(-100).reverse(),
 );
@@ -94,21 +106,23 @@ function readFilterDraft(): FilterSettings {
   };
 }
 
+function toDateTimeDraft(value: string, end = false): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  return `${value}T${end ? '23:59' : '00:00'}`;
+}
+
 function syncFilterDraft(filters: FilterSettings): void {
   if (JSON.stringify(readFilterDraft()) === JSON.stringify(filters)) return;
   excludeInput.value = filters.excludeKeywords.join(', ');
-  dateFrom.value = filters.dateFrom;
-  dateTo.value = filters.dateTo;
+  dateFrom.value = toDateTimeDraft(filters.dateFrom);
+  dateTo.value = toDateTimeDraft(filters.dateTo, true);
   minLength.value = filters.minLength?.toString() ?? '';
   maxLength.value = filters.maxLength?.toString() ?? '';
 }
 
 function syncThemeDraft(theme: ThemeSettings): void {
   themeMode.value = theme.mode;
-  backgroundColor.value = theme.backgroundColor;
-  textColor.value = theme.textColor;
-  cardColor.value = theme.cardColor;
-  replyColor.value = theme.replyColor;
+  commentPosition.value = theme.commentPosition;
   compact.value = theme.compact;
 }
 
@@ -194,10 +208,7 @@ function applyTheme(): void {
   updateSettings((settings) => {
     settings.theme = {
       mode: themeMode.value,
-      backgroundColor: backgroundColor.value,
-      textColor: textColor.value,
-      cardColor: cardColor.value,
-      replyColor: replyColor.value,
+      commentPosition: commentPosition.value,
       compact: compact.value,
     };
   });
@@ -235,7 +246,7 @@ function selectValue(event: Event): string {
     @click="activate"
     @dragstart.prevent
   >
-    <img :src="launcherIcon" alt="" draggable="false" width="48" height="48" />
+    <img :src="launcherIcon" alt="" draggable="false" width="64" height="64" />
   </button>
 
   <aside v-else id="pte-panel" class="pte-panel" aria-label="PKU Treehole Evolved">
@@ -254,6 +265,13 @@ function selectValue(event: Event): string {
         @click="activeTab = 'filters'"
       >
         筛选
+      </button>
+      <button
+        type="button"
+        :class="{ active: activeTab === 'hot' }"
+        @click="activeTab = 'hot'"
+      >
+        热帖
       </button>
       <button
         type="button"
@@ -296,18 +314,30 @@ function selectValue(event: Event): string {
               @keyup.enter="applyFilters"
             />
           </label>
-          <h3 class="pte-group-title">日期范围</h3>
+          <h3 class="pte-group-title">时间范围</h3>
           <div class="pte-field-row">
             <label class="pte-field">
-              <span>开始日期</span>
-              <input v-model="dateFrom" type="date" @change="applyFilters" />
+              <span>开始时间</span>
+              <input
+                v-model="dateFrom"
+                type="datetime-local"
+                step="60"
+                @change="applyFilters"
+              />
             </label>
             <label class="pte-field">
-              <span>结束日期</span>
-              <input v-model="dateTo" type="date" @change="applyFilters" />
+              <span>结束时间</span>
+              <input
+                v-model="dateTo"
+                type="datetime-local"
+                step="60"
+                @change="applyFilters"
+              />
             </label>
           </div>
-          <p class="pte-help">含起止当天，滚动到底部自动加载；清空日期返回当前列表。</p>
+          <p class="pte-help">
+            精确到分钟，含起止时间；滚动到底部自动加载，清空后返回当前列表。
+          </p>
           <div
             class="pte-button-row pte-date-shortcuts"
             role="group"
@@ -480,6 +510,74 @@ function selectValue(event: Event): string {
         </section>
       </template>
 
+      <template v-else-if="activeTab === 'hot'">
+        <section class="pte-section">
+          <h2 class="pte-hot-heading">
+            <span>今日热帖</span>
+            <time class="pte-hot-date">{{ hotDateLabel() }}</time>
+          </h2>
+          <p v-if="state.hotStatus === 'loading'" class="pte-empty" role="status">
+            加载中
+          </p>
+          <div v-else-if="state.hotStatus === 'error'">
+            <p class="pte-empty" role="alert">
+              {{ state.hotError || '加载失败，请稍后重试。' }}
+            </p>
+            <button
+              class="pte-button secondary"
+              type="button"
+              @click="emit('command', { type: 'retry-hot' })"
+            >
+              重试
+            </button>
+          </div>
+          <template v-else>
+            <div class="pte-hot-metrics" role="group" aria-label="热帖排序方式">
+              <button
+                type="button"
+                :class="{ active: hotMetric === 'likes' }"
+                :aria-pressed="hotMetric === 'likes'"
+                @click="hotMetric = 'likes'"
+              >
+                按点赞
+              </button>
+              <button
+                type="button"
+                :class="{ active: hotMetric === 'replies' }"
+                :aria-pressed="hotMetric === 'replies'"
+                @click="hotMetric = 'replies'"
+              >
+                按评论
+              </button>
+            </div>
+            <ol v-if="visibleHotPosts.length" class="pte-hot-list">
+              <li v-for="(post, index) in visibleHotPosts" :key="post.pid">
+                <button
+                  class="pte-hot-item"
+                  type="button"
+                  :aria-label="`打开洞号 ${post.pid}`"
+                  @click="emit('command', { type: 'open-hot', pid: post.pid })"
+                >
+                  <span class="pte-hot-rank" :class="{ 'pte-hot-top': index < 3 }">
+                    {{ index + 1 }}
+                  </span>
+                  <span class="pte-hot-body">
+                    <span class="pte-hot-id">#{{ post.pid }}</span>
+                    <span
+                      v-if="index < 3 && post.content"
+                      class="pte-hot-content"
+                    >
+                      {{ post.content }}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            </ol>
+            <p v-else class="pte-empty">今日暂无帖子。</p>
+          </template>
+        </section>
+      </template>
+
       <template v-else-if="activeTab === 'favorites'">
         <section class="pte-section">
           <h2>收藏夹</h2>
@@ -645,27 +743,17 @@ function selectValue(event: Event): string {
               <option value="system">跟随系统</option>
               <option value="light">浅色模式</option>
               <option value="dark">深色模式</option>
-              <option value="custom">自定义颜色</option>
             </select>
           </label>
-          <template v-if="themeMode === 'custom'">
-            <label class="pte-field">
-              <span>页面背景</span>
-              <input v-model="backgroundColor" type="color" @change="applyTheme" />
-            </label>
-            <label class="pte-field">
-              <span>文字颜色</span>
-              <input v-model="textColor" type="color" @change="applyTheme" />
-            </label>
-            <label class="pte-field">
-              <span>帖子卡片</span>
-              <input v-model="cardColor" type="color" @change="applyTheme" />
-            </label>
-            <label class="pte-field">
-              <span>回复区域</span>
-              <input v-model="replyColor" type="color" @change="applyTheme" />
-            </label>
-          </template>
+          <p class="pte-help">与原站主题设置双向同步，页面沿用原站配色。</p>
+          <label class="pte-field">
+            <span>评论位置</span>
+            <select v-model="commentPosition" @change="applyTheme">
+              <option value="native">原版（主帖右侧）</option>
+              <option value="below">主帖下方</option>
+            </select>
+          </label>
+          <p class="pte-help">下方模式保留两条摘要和查看全部回复。</p>
           <label class="pte-check">
             <input v-model="compact" type="checkbox" @change="applyTheme" />
             紧凑模式

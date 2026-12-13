@@ -5,16 +5,16 @@ describe('local calendar shortcuts', () => {
   const now = new Date(2026, 11, 11, 23, 59);
   it('uses local today, yesterday, and seven inclusive calendar days', () => {
     expect(applyDateShortcut('today', '', '', now)).toEqual({
-      dateFrom: '2026-12-11',
-      dateTo: '2026-12-11',
+      dateFrom: '2026-12-11T00:00',
+      dateTo: '2026-12-11T23:59',
     });
     expect(applyDateShortcut('yesterday', '', '', now)).toEqual({
-      dateFrom: '2026-12-10',
-      dateTo: '2026-12-10',
+      dateFrom: '2026-12-10T00:00',
+      dateTo: '2026-12-10T23:59',
     });
     expect(applyDateShortcut('last7', '', '', now)).toEqual({
-      dateFrom: '2026-12-05',
-      dateTo: '2026-12-11',
+      dateFrom: '2026-12-05T00:00',
+      dateTo: '2026-12-11T23:59',
     });
     expect(applyDateShortcut('previous', '', '', now)).toEqual(
       applyDateShortcut('yesterday', '', '', now),
@@ -36,6 +36,12 @@ describe('local calendar shortcuts', () => {
     expect(applyDateShortcut('next', '2026-03-08', '2026-03-08')).toEqual({
       dateFrom: '2026-03-09',
       dateTo: '2026-03-09',
+    });
+  });
+  it('preserves minute-precise times while shifting calendar days', () => {
+    expect(applyDateShortcut('next', '2026-03-08T09:30', '2026-03-08T18:45')).toEqual({
+      dateFrom: '2026-03-09T09:30',
+      dateTo: '2026-03-09T18:45',
     });
   });
   it('rejects impossible, reversed and overflowing ranges', () => {

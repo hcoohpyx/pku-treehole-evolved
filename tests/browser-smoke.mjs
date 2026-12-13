@@ -271,28 +271,38 @@ try {
 
   await openPanel();
   await clickTab('外观');
-  await setValue('.pte-panel select', 'dark', 'change');
+  assert.deepEqual(
+    await evaluate(`[...document.querySelectorAll('.pte-panel select')[0].options].map((option) => option.value)`),
+    ['system', 'light', 'dark'],
+  );
   await evaluate(`(() => {
     const checkbox = document.querySelector('.pte-panel input[type="checkbox"]');
     checkbox.checked = true;
     checkbox.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await waitFor(
-    `document.documentElement.classList.contains('pte-theme-dark') && document.documentElement.classList.contains('pte-compact')`,
-    '深色主题与紧凑模式',
+    `document.documentElement.classList.contains('pte-compact')`,
+    '紧凑模式',
   );
-  await setValue('.pte-panel select', 'custom', 'change');
   await evaluate(`(() => {
-    const input = document.querySelector('.pte-panel input[type="color"]');
-    input.value = '#010203';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new Event('change', { bubbles: true }));
+    const selects = document.querySelectorAll('.pte-panel select');
+    selects[1].value = 'native';
+    selects[1].dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await waitFor(
-    `document.documentElement.style.getPropertyValue('--pte-bg') === '#010203'`,
-    '自定义页面背景色',
+    `!document.documentElement.classList.contains('pte-replies-below') && document.querySelectorAll('.pte-reply-hidden').length === 0`,
+    '原版评论位置',
   );
-  passed.push('深色、自定义颜色与紧凑模式');
+  await evaluate(`(() => {
+    const selects = document.querySelectorAll('.pte-panel select');
+    selects[1].value = 'below';
+    selects[1].dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitFor(
+    `document.documentElement.classList.contains('pte-replies-below')`,
+    '下方评论位置',
+  );
+  passed.push('原站三态主题入口、评论位置与紧凑模式');
 
   await clickTab('筛选');
   await evaluate(`(() => {

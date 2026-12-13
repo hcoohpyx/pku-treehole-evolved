@@ -51,6 +51,14 @@ describe('indexed PID history', () => {
       Array.from({ length: 24 }, (_, i) => 123 - i).filter((id) => !missing.has(id)),
     );
   });
+  it('applies minute-precise bounds to indexed PID history', async () => {
+    const { session } = setup(new Set(), {
+      dateFrom: '2020-01-01T02:00',
+      dateTo: '2020-01-01T03:59',
+    });
+    const result = await session.loadMore(signal());
+    expect(result.posts.map((p) => p.pid)).toEqual([103, 102]);
+  });
   it('resumes bounded location without treating empty probes as history end', async () => {
     const { session } = setup(new Set(Array.from({ length: 30 }, (_, i) => 110 + i)), {
       maxLocateRequests: 3,
@@ -126,6 +134,8 @@ describe('indexed PID history', () => {
   });
   it.each([
     { dateTo: '2020-02-30' },
+    { dateFrom: '2020-01-01T12:01', dateTo: '2020-01-01T12:00' },
+    { dateTo: '2020-01-01T24:00' },
     { dateFrom: '2020-02-01' },
     { maxLocateRequests: 0 },
     { requestDelayMs: -1 },

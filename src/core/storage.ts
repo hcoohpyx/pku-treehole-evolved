@@ -6,6 +6,8 @@ export const SETTINGS_KEY = 'settings';
 export const USER_DATA_KEY = 'userData';
 
 export function normalizeSettings(value?: Partial<Settings> | null): Settings {
+  const mode = value?.theme?.mode;
+  const commentPosition = value?.theme?.commentPosition;
   return {
     ...structuredClone(DEFAULT_SETTINGS),
     ...value,
@@ -19,8 +21,15 @@ export function normalizeSettings(value?: Partial<Settings> | null): Settings {
       ...value?.filters,
     },
     theme: {
-      ...DEFAULT_SETTINGS.theme,
-      ...value?.theme,
+      mode:
+        mode === 'light' || mode === 'dark' || mode === 'system'
+          ? mode
+          : DEFAULT_SETTINGS.theme.mode,
+      commentPosition:
+        commentPosition === 'native' || commentPosition === 'below'
+          ? commentPosition
+          : DEFAULT_SETTINGS.theme.commentPosition,
+      compact: value?.theme?.compact ?? DEFAULT_SETTINGS.theme.compact,
     },
     savedRules: value?.savedRules ?? [],
   };

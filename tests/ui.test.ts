@@ -146,6 +146,8 @@ describe('ContentPanel filtering', () => {
       historyActive: false,
       historyComplete: false,
       historyProgress: null,
+      hotStatus: 'loading',
+      hotPosts: { byLikes: [], byReplies: [] },
     });
     state.settings.filters.excludeKeywords = ['广告'];
     state.settings.filters.minLength = 20;
@@ -170,32 +172,90 @@ describe('ContentPanel filtering', () => {
     };
     try {
       await click('树洞增强');
+      expect(host.querySelectorAll("input[type='datetime-local']")).toHaveLength(2);
       await click('昨天');
       expect(state.settings.filters).toMatchObject({
-        dateFrom: '2026-12-10',
-        dateTo: '2026-12-10',
+        dateFrom: '2026-12-10T00:00',
+        dateTo: '2026-12-10T23:59',
         excludeKeywords: ['广告'],
         minLength: 20,
       });
       await click('上一天');
-      expect(state.settings.filters.dateFrom).toBe('2026-12-09');
+      expect(state.settings.filters.dateFrom).toBe('2026-12-09T00:00');
       await click('下一天');
-      expect(state.settings.filters.dateTo).toBe('2026-12-10');
+      expect(state.settings.filters.dateTo).toBe('2026-12-10T23:59');
       await click('最近七天');
       expect(state.settings.filters).toMatchObject({
-        dateFrom: '2026-12-05',
-        dateTo: '2026-12-11',
+        dateFrom: '2026-12-05T00:00',
+        dateTo: '2026-12-11T23:59',
       });
       await click('今天');
-      expect(state.settings.filters.dateFrom).toBe('2026-12-11');
+      expect(state.settings.filters.dateFrom).toBe('2026-12-11T00:00');
       await vi.runAllTimersAsync();
       expect(commands).toHaveLength(5);
       await click('外观');
-      const select = host.querySelector('select')!;
-      select.value = 'system';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+      const selects = host.querySelectorAll<HTMLSelectElement>('select');
+      expect([...selects[0]!.options].map((option) => option.value)).toEqual([
+        'system',
+        'light',
+        'dark',
+      ]);
+      selects[0]!.value = 'system';
+      selects[0]!.dispatchEvent(new Event('change', { bubbles: true }));
       await nextTick();
       expect(state.settings.theme.mode).toBe('system');
+      selects[1]!.value = 'native';
+      selects[1]!.dispatchEvent(new Event('change', { bubbles: true }));
+      await nextTick();
+      expect(state.settings.theme.commentPosition).toBe('native');
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it('accepts minute-precise bounds and displays legacy dates as full days', async () => {
+    const state = reactive<PanelState>({
+      settings: structuredClone(DEFAULT_SETTINGS),
+      data: structuredClone(DEFAULT_USER_DATA),
+      activeFolderId: DEFAULT_FOLDER_ID,
+      totalPosts: 0,
+      visiblePosts: 0,
+      autoLoading: false,
+      autoLoadMessage: '',
+      historyActive: false,
+      historyComplete: false,
+      historyProgress: null,
+      hotStatus: 'loading',
+      hotPosts: { byLikes: [], byReplies: [] },
+    });
+    state.settings.filters.dateFrom = '2026-12-10';
+    state.settings.filters.dateTo = '2026-12-10';
+    const host = document.createElement('div');
+    document.body.append(host);
+    const app = createPanel(state, (command) => {
+      if (command.type === 'update-settings') state.settings = command.settings;
+    });
+    app.mount(host);
+    try {
+      host.querySelector<HTMLButtonElement>('.pte-launcher')!.click();
+      await nextTick();
+      const inputs = host.querySelectorAll<HTMLInputElement>(
+        "input[type='datetime-local']",
+      );
+      expect([...inputs].map((input) => input.value)).toEqual([
+        '2026-12-10T00:00',
+        '2026-12-10T23:59',
+      ]);
+      inputs[0]!.value = '2026-12-10T09:30';
+      inputs[0]!.dispatchEvent(new Event('input', { bubbles: true }));
+      inputs[0]!.dispatchEvent(new Event('change', { bubbles: true }));
+      await nextTick();
+      expect(state.settings.filters.dateFrom).toBe('2026-12-10T09:30');
+      inputs[1]!.value = '2026-12-10T10:45';
+      inputs[1]!.dispatchEvent(new Event('input', { bubbles: true }));
+      inputs[1]!.dispatchEvent(new Event('change', { bubbles: true }));
+      await nextTick();
+      expect(state.settings.filters.dateTo).toBe('2026-12-10T10:45');
     } finally {
       app.unmount();
     }
@@ -214,6 +274,8 @@ describe('ContentPanel filtering', () => {
       historyActive: false,
       historyComplete: false,
       historyProgress: null,
+      hotStatus: 'loading',
+      hotPosts: { byLikes: [], byReplies: [] },
     });
     const commands: PanelCommand[] = [];
     const host = document.createElement('div');
@@ -245,5 +307,100 @@ describe('ContentPanel filtering', () => {
     await nextTick();
     expect(input.value).toBe('课程 ');
     app.unmount();
+  });
+});
+
+describe('ContentPanel daily hot posts', () => {
+  it('shows loading first, switches rankings, opens IDs, and retries errors', async () => {
+    document.body.replaceChildren();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 13, 10));
+    const state = reactive<PanelState>({
+      settings: structuredClone(DEFAULT_SETTINGS),
+      data: structuredClone(DEFAULT_USER_DATA),
+      activeFolderId: DEFAULT_FOLDER_ID,
+      totalPosts: 0,
+      visiblePosts: 0,
+      autoLoading: false,
+      autoLoadMessage: '',
+      historyActive: false,
+      historyComplete: false,
+      historyProgress: null,
+      hotStatus: 'loading',
+      hotPosts: { byLikes: [], byReplies: [] },
+    });
+    const commands: PanelCommand[] = [];
+    const host = document.createElement('div');
+    document.body.append(host);
+    const app = createPanel(state, (command) => commands.push(command));
+    app.mount(host);
+    const click = async (text: string) => {
+      const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+        (item) => item.textContent?.trim() === text,
+      );
+      expect(button).toBeDefined();
+      button!.click();
+      await nextTick();
+    };
+    const visibleIds = () =>
+      [...host.querySelectorAll('.pte-hot-id')].map((item) => item.textContent?.trim());
+
+    try {
+      host.querySelector<HTMLButtonElement>('.pte-launcher')!.click();
+      await nextTick();
+      await click('热帖');
+      expect(host.querySelector('.pte-hot-date')?.textContent?.trim()).toBe(
+        '2026-12-13',
+      );
+      expect(host.querySelector('.pte-panel-body')?.textContent).toContain('加载中');
+      expect(host.querySelector('.pte-hot-metrics')).toBeNull();
+
+      state.hotStatus = 'ready';
+      state.hotPosts = {
+        byLikes: [
+          { pid: 101, content: '点赞榜第一名正文' },
+          { pid: 102, content: '点赞榜第二名正文' },
+          { pid: 103, content: '点赞榜第三名正文' },
+          { pid: 104, content: '第四名正文不应显示' },
+          { pid: 105, content: '第五名正文不应显示' },
+        ],
+        byReplies: [
+          { pid: 103, content: '评论榜第一名正文' },
+          { pid: 101, content: '评论榜第二名正文' },
+          { pid: 105, content: '评论榜第三名正文' },
+          { pid: 102, content: '第四名正文不应显示' },
+          { pid: 104, content: '第五名正文不应显示' },
+        ],
+      };
+      await nextTick();
+      expect(visibleIds()).toEqual(['#101', '#102', '#103', '#104', '#105']);
+      expect(host.querySelectorAll('.pte-hot-item')).toHaveLength(5);
+      expect(
+        [...host.querySelectorAll('.pte-hot-rank')].map((item) =>
+          item.textContent?.trim(),
+        ),
+      ).toEqual(['1', '2', '3', '4', '5']);
+      expect(
+        [...host.querySelectorAll('.pte-hot-content')].map((item) =>
+          item.textContent?.trim(),
+        ),
+      ).toEqual(['点赞榜第一名正文', '点赞榜第二名正文', '点赞榜第三名正文']);
+      expect(host.querySelector('.pte-panel-body')?.textContent).not.toContain(
+        '第四名正文不应显示',
+      );
+      await click('按评论');
+      expect(visibleIds()).toEqual(['#103', '#101', '#105', '#102', '#104']);
+      expect(host.querySelectorAll('.pte-hot-content')).toHaveLength(3);
+      host.querySelector<HTMLButtonElement>('[aria-label="打开洞号 103"]')!.click();
+      expect(commands).toContainEqual({ type: 'open-hot', pid: 103 });
+
+      state.hotStatus = 'error';
+      await nextTick();
+      await click('重试');
+      expect(commands).toContainEqual({ type: 'retry-hot' });
+    } finally {
+      app.unmount();
+      vi.useRealTimers();
+    }
   });
 });

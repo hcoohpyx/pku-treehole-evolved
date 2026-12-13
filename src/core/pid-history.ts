@@ -1,5 +1,6 @@
 import {
   parseDate,
+  parseDateEnd,
   type DateHistoryProgress,
   type DateHistoryResult,
 } from './date-history';
@@ -52,9 +53,8 @@ export class PidHistorySession<T extends DateProbePost> {
     )
       throw new Error('无效定位请求上限');
     const from = parseDate(options.dateFrom);
-    const end = parseDate(options.dateTo);
-    if (from && end && from > end) throw new Error('开始日期不能晚于结束日期');
-    if (end) end.setDate(end.getDate() + 1);
+    const end = parseDateEnd(options.dateTo);
+    if (from && end && from >= end) throw new Error('开始日期不能晚于结束日期');
     this.from = from ? from.getTime() / 1000 : -Infinity;
     this.end = end ? end.getTime() / 1000 : Infinity;
   }
