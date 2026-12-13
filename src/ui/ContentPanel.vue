@@ -40,7 +40,7 @@ const {
 const activeTab = ref<'filters' | 'hot' | 'favorites' | 'manage' | 'appearance'>(
   'filters',
 );
-const hotMetric = ref<'likes' | 'replies'>('likes');
+const hotMetric = ref<'likes' | 'replies' | 'favorites'>('likes');
 const excludeInput = ref('');
 const dateFrom = ref('');
 const dateTo = ref('');
@@ -77,9 +77,11 @@ const activeFolder = computed(
       (folder) => folder.id === props.state.activeFolderId,
     ) ?? props.state.data.folders[0],
 );
-const visibleHotPosts = computed(
-  () => props.state.hotPosts[hotMetric.value === 'likes' ? 'byLikes' : 'byReplies'],
-);
+const visibleHotPosts = computed(() => {
+  if (hotMetric.value === 'likes') return props.state.hotPosts.byLikes;
+  if (hotMetric.value === 'replies') return props.state.hotPosts.byReplies;
+  return props.state.hotPosts.byFavorites;
+});
 
 function hotDateLabel(): string {
   const now = new Date();
@@ -457,9 +459,9 @@ function selectValue(event: Event): string {
             <button
               v-if="
                 state.historyActive &&
-                  state.historyPauseReason &&
-                  !state.autoLoading &&
-                  !state.historyComplete
+                state.historyPauseReason &&
+                !state.autoLoading &&
+                !state.historyComplete
               "
               class="pte-button secondary"
               type="button"
@@ -549,6 +551,14 @@ function selectValue(event: Event): string {
               >
                 按评论
               </button>
+              <button
+                type="button"
+                :class="{ active: hotMetric === 'favorites' }"
+                :aria-pressed="hotMetric === 'favorites'"
+                @click="hotMetric = 'favorites'"
+              >
+                最多收藏
+              </button>
             </div>
             <ol v-if="visibleHotPosts.length" class="pte-hot-list">
               <li v-for="(post, index) in visibleHotPosts" :key="post.pid">
@@ -563,10 +573,7 @@ function selectValue(event: Event): string {
                   </span>
                   <span class="pte-hot-body">
                     <span class="pte-hot-id">#{{ post.pid }}</span>
-                    <span
-                      v-if="index < 3 && post.content"
-                      class="pte-hot-content"
-                    >
+                    <span v-if="index < 3 && post.content" class="pte-hot-content">
                       {{ post.content }}
                     </span>
                   </span>

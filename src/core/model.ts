@@ -120,5 +120,5 @@ export interface PanelState {
   historyPauseReason?: 'stopped' | 'error' | 'filtered' | null;
   hotStatus: 'loading' | 'ready' | 'error';
   hotError?: string;
-  hotPosts: { byLikes: HotPost[]; byReplies: HotPost[] };
+  hotPosts: { byLikes: HotPost[]; byReplies: HotPost[]; byFavorites: HotPost[] };
 }

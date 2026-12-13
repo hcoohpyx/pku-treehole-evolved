@@ -1,5 +1,13 @@
 // @vitest-environment-options {"url":"https://treehole.pku.edu.cn/ch/web/"}
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from 'vitest';
 import { installNativeThemeBridge } from '../src/adapter/native-theme-main';
 import {
   NATIVE_THEME_CHANNEL,
@@ -132,7 +140,11 @@ describe('main-world native theme bridge', () => {
     subscriber?.();
     expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledWith(
-      expect.objectContaining({ requestId: null, mode: 'light', effectiveMode: 'light' }),
+      expect.objectContaining({
+        requestId: null,
+        mode: 'light',
+        effectiveMode: 'light',
+      }),
       NATIVE_THEME_ORIGIN,
     );
     subscriber?.();

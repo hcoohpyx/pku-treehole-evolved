@@ -85,7 +85,7 @@ beforeEach(() => {
       : { userData: structuredClone(DEFAULT_USER_DATA) },
   );
   mocks.set.mockResolvedValue(undefined);
-  mocks.fetchHot.mockResolvedValue({ byLikes: [], byReplies: [] });
+  mocks.fetchHot.mockResolvedValue({ byLikes: [], byReplies: [], byFavorites: [] });
   mocks.start.mockResolvedValue(undefined);
   mocks.themeListener = undefined;
   mocks.themeSetMode.mockImplementation(async (mode: Settings['theme']['mode']) => {

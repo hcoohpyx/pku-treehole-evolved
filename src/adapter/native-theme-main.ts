@@ -37,7 +37,11 @@ function nativeMode(value: unknown): NativeMode {
   return value === 'dark' || value === 'default' ? value : 'light';
 }
 
-function state(win: Window, store: NativeThemeStore, requestId: string | null): NativeThemeState {
+function state(
+  win: Window,
+  store: NativeThemeStore,
+  requestId: string | null,
+): NativeThemeState {
   let saved: string | null = null;
   try {
     saved = win.localStorage.getItem('pku-theme');
@@ -68,7 +72,11 @@ export function installNativeThemeBridge(
   const send = (message: NativeThemeState | Record<string, unknown>) => {
     if (!disposed) win.postMessage(message, NATIVE_THEME_ORIGIN);
   };
-  const sendState = (store: NativeThemeStore, requestId: string | null, force = true) => {
+  const sendState = (
+    store: NativeThemeStore,
+    requestId: string | null,
+    force = true,
+  ) => {
     const message = state(win, store, requestId);
     const signature = `${message.mode}:${message.effectiveMode}`;
     if (!force && signature === lastBroadcast) return;
@@ -114,7 +122,10 @@ export function installNativeThemeBridge(
         if (typeof store.themeBgcColor === 'string')
           win.document.body.style.setProperty('--theme_bgc_color', store.themeBgcColor);
         if (typeof store.themeFontColor === 'string')
-          win.document.body.style.setProperty('--theme_font_color', store.themeFontColor);
+          win.document.body.style.setProperty(
+            '--theme_font_color',
+            store.themeFontColor,
+          );
       }
       sendState(store, request.requestId);
     } catch {

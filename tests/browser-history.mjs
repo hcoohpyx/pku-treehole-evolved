@@ -17,11 +17,23 @@ mkdirSync(work, { recursive: true });
 const profile = mkdtempSync(path.join(work, 'history-browser-'));
 const executable = [
   process.env.BROWSER_BIN,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  process.env.LOCALAPPDATA
+    ? path.join(process.env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe')
+    : undefined,
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/google-chrome',
   '/usr/bin/chromium',
 ].find((p) => p && existsSync(p));
-assert(executable, 'Set BROWSER_BIN');
+assert(executable, 'Set BROWSER_BIN to a Chrome/Edge/Chromium executable');
 const extension = path.join(root, '.output/chrome-mv3');
+const isBrandedChrome = [
+  'chrome.exe',
+  'google-chrome',
+  'google-chrome-stable',
+  'google chrome',
+].includes(path.basename(executable).toLowerCase());
 const child = spawn(
   executable,
   [
@@ -32,8 +44,9 @@ const child = spawn(
     '--disable-background-networking',
     '--remote-debugging-port=0',
     `--user-data-dir=${profile}`,
-    `--disable-extensions-except=${extension}`,
-    `--load-extension=${extension}`,
+    ...(isBrandedChrome
+      ? ['--enable-unsafe-extension-debugging']
+      : [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]),
     'about:blank',
   ],
   { windowsHide: true, stdio: 'ignore' },
@@ -44,6 +57,8 @@ const posts = Array.from({ length: 72 }, (_, i) => ({
   pid: 1000 - i,
   timestamp: Date.parse('2026-12-11T23:00:00+08:00') / 1000 - i * 3600,
   text: `正文 ${i} ` + '长正文测试，原生内容与链接保持完整。'.repeat(80),
+  praise_num: 0,
+  likenum: 0,
   reply: 4,
   is_top: 0,
   tag: '原生标签',
@@ -66,6 +81,7 @@ const hotPosts = [
     timestamp: hotTime(0, 12),
     text: '热帖一',
     praise_num: 5,
+    likenum: 2,
     reply: 9,
     is_top: 0,
     comment_list: [{ text: '热帖评论不应显示' }],
@@ -75,6 +91,7 @@ const hotPosts = [
     timestamp: hotTime(0, 11),
     text: `热帖二${'，很长的正文'.repeat(30)}`,
     praise_num: 30,
+    likenum: 4,
     reply: 1,
     is_top: 0,
     comment_list: [{ text: '热帖评论不应显示' }],
@@ -84,6 +101,7 @@ const hotPosts = [
     timestamp: hotTime(0, 10),
     text: '热帖三',
     praise_num: 20,
+    likenum: 8,
     reply: 4,
     is_top: 0,
     comment_list: [{ text: '热帖评论不应显示' }],
@@ -93,6 +111,7 @@ const hotPosts = [
     timestamp: hotTime(0, 9),
     text: '第四名正文不应显示',
     praise_num: 1,
+    likenum: 1,
     reply: 0,
     is_top: 0,
     comment_list: [{ text: '热帖评论不应显示' }],
@@ -102,6 +121,7 @@ const hotPosts = [
     timestamp: hotTime(-1, 12),
     text: '昨日帖',
     praise_num: 100,
+    likenum: 100,
     reply: 100,
     is_top: 0,
   },
@@ -144,6 +164,40 @@ try {
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; !existsSync(portFile) && i < 100; i++) await delay(100);
   const port = Number(readFileSync(portFile, 'utf8').split('\n')[0]);
+  // Branded Chrome requires a browser-level CDP session instead of --load-extension.
+  if (isBrandedChrome) {
+    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    const browserSocket = new WebSocket(version.webSocketDebuggerUrl);
+    try {
+      await new Promise((resolve, reject) => {
+        browserSocket.onopen = resolve;
+        browserSocket.onerror = reject;
+      });
+      const response = await new Promise((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(Error('Extensions.loadUnpacked timeout')),
+          15000,
+        );
+        browserSocket.onmessage = (event) => {
+          const message = JSON.parse(event.data);
+          if (message.id !== 1) return;
+          clearTimeout(timeout);
+          resolve(message);
+        };
+        browserSocket.send(
+          JSON.stringify({
+            id: 1,
+            method: 'Extensions.loadUnpacked',
+            params: { path: extension },
+          }),
+        );
+      });
+      if (response.error) throw Error(JSON.stringify(response.error));
+      assert(response.result?.id, 'Chrome did not load the extension');
+    } finally {
+      browserSocket.close();
+    }
+  }
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   socket = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
   await new Promise((r, j) => {
@@ -269,6 +323,10 @@ try {
     evaluate(
       `[...document.querySelectorAll('.pte-hot-id')].map(button=>button.textContent.trim())`,
     );
+  assert.equal(
+    await evaluate(`document.querySelectorAll('.pte-hot-metrics button').length`),
+    3,
+  );
   assert.deepEqual(await hotIds(), ['#7002', '#7003', '#7001', '#7004']);
   assert.deepEqual(
     await evaluate(
@@ -302,13 +360,23 @@ try {
     `[...document.querySelectorAll('.pte-hot-metrics button')].find(button=>button.textContent.trim()==='按评论').click()`,
   );
   assert.deepEqual(await hotIds(), ['#7001', '#7003', '#7002', '#7004']);
+  await evaluate(
+    `[...document.querySelectorAll('.pte-hot-metrics button')].find(button=>button.textContent.trim()==='最多收藏').click()`,
+  );
+  assert.deepEqual(await hotIds(), ['#7003', '#7002', '#7001', '#7004']);
+  assert.equal(
+    await evaluate(`document.querySelectorAll('.pte-hot-content').length`),
+    3,
+  );
   assert(
     await evaluate(
       `[...document.querySelectorAll('.pte-hot-id')].every(button=>/^#\\d+$/.test(button.textContent.trim()))`,
     ),
   );
   hotFixture = false;
-  console.log('PASS automatic today pagination and like/reply rankings with previews');
+  console.log(
+    'PASS automatic today pagination and like/reply/favorite rankings with previews',
+  );
   for (const route of ['/ch/web/pc/index', '/web/']) {
     await send('Page.navigate', { url: 'https://treehole.pku.edu.cn' + route });
     await waitFor(

@@ -81,7 +81,7 @@ export class TreeholeController {
     historyComplete: false,
     historyProgress: null,
     hotStatus: 'loading',
-    hotPosts: { byLikes: [], byReplies: [] },
+    hotPosts: { byLikes: [], byReplies: [], byFavorites: [] },
   });
   private readonly panelApp = createApp(ContentPanel, {
     state: this.panelState,
@@ -143,7 +143,9 @@ export class TreeholeController {
     document.body.append(this.host);
     this.panelApp.mount(this.host);
     this.panelMounted = true;
-    this.nativeEffectiveTheme = document.documentElement.classList.contains('root-dark-mode')
+    this.nativeEffectiveTheme = document.documentElement.classList.contains(
+      'root-dark-mode',
+    )
       ? 'dark'
       : 'light';
     document.addEventListener('click', this.handlePostAction, true);
@@ -191,7 +193,7 @@ export class TreeholeController {
     this.hotAbort = controller;
     this.panelState.hotStatus = 'loading';
     this.panelState.hotError = '';
-    this.panelState.hotPosts = { byLikes: [], byReplies: [] };
+    this.panelState.hotPosts = { byLikes: [], byReplies: [], byFavorites: [] };
     try {
       const hotPosts = await fetchDailyHotPosts(controller.signal);
       if (controller.signal.aborted || this.destroyed) return;

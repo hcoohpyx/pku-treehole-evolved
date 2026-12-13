@@ -1,4 +1,4 @@
-// Real MV3/Edge integration using a fresh profile and intercepted fixture responses.
+// Real Chrome/Edge MV3 integration using a fresh profile and intercepted fixture responses.
 // Never connects to a logged-in browser or requests real Treehole post data.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -18,13 +18,25 @@ mkdirSync(work, { recursive: true });
 const profile = mkdtempSync(path.join(work, 'layout-browser-'));
 const browserPath = [
   process.env.BROWSER_BIN,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  process.env.LOCALAPPDATA
+    ? path.join(process.env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe')
+    : undefined,
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/google-chrome',
   '/usr/bin/chromium',
   '/usr/bin/chromium-browser',
 ].find((candidate) => candidate && existsSync(candidate));
-assert(browserPath, 'Set BROWSER_BIN to an Edge/Chromium executable');
+assert(browserPath, 'Set BROWSER_BIN to a Chrome/Edge/Chromium executable');
 const extension = path.join(root, '.output/chrome-mv3');
 assert(existsSync(path.join(extension, 'manifest.json')), 'Run npm run build first');
+const isBrandedChrome = [
+  'chrome.exe',
+  'google-chrome',
+  'google-chrome-stable',
+  'google chrome',
+].includes(path.basename(browserPath).toLowerCase());
 const child = spawn(
   browserPath,
   [
@@ -35,8 +47,9 @@ const child = spawn(
     '--disable-background-networking',
     '--remote-debugging-port=0',
     `--user-data-dir=${profile}`,
-    `--disable-extensions-except=${extension}`,
-    `--load-extension=${extension}`,
+    ...(isBrandedChrome
+      ? ['--enable-unsafe-extension-debugging']
+      : [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]),
     'about:blank',
   ],
   { windowsHide: true, stdio: 'ignore' },
@@ -48,6 +61,40 @@ try {
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; !existsSync(portFile) && i < 100; i += 1) await delay(100);
   const port = Number(readFileSync(portFile, 'utf8').split('\n')[0]);
+  // Branded Chrome requires a browser-level CDP session instead of --load-extension.
+  if (isBrandedChrome) {
+    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    const browserSocket = new WebSocket(version.webSocketDebuggerUrl);
+    try {
+      await new Promise((resolve, reject) => {
+        browserSocket.onopen = resolve;
+        browserSocket.onerror = reject;
+      });
+      const response = await new Promise((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(Error('Extensions.loadUnpacked timeout')),
+          15000,
+        );
+        browserSocket.onmessage = (event) => {
+          const message = JSON.parse(event.data);
+          if (message.id !== 1) return;
+          clearTimeout(timeout);
+          resolve(message);
+        };
+        browserSocket.send(
+          JSON.stringify({
+            id: 1,
+            method: 'Extensions.loadUnpacked',
+            params: { path: extension },
+          }),
+        );
+      });
+      if (response.error) throw Error(JSON.stringify(response.error));
+      assert(response.result?.id, 'Chrome did not load the extension');
+    } finally {
+      browserSocket.close();
+    }
+  }
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const target = targets.find((item) => item.type === 'page');
   assert(target, 'No browser page');

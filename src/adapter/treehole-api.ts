@@ -139,6 +139,7 @@ export function fetchHistoryProbePage(
 export interface DailyHotPosts {
   byLikes: HotPost[];
   byReplies: HotPost[];
+  byFavorites: HotPost[];
 }
 
 export async function fetchDailyHotPosts(
@@ -154,7 +155,14 @@ export async function fetchDailyHotPosts(
   const endTimestamp = end.getTime() / 1000;
   const today = new Map<
     number,
-    { pid: number; content: string; timestamp: number; likeCount: number; replyCount: number }
+    {
+      pid: number;
+      content: string;
+      timestamp: number;
+      likeCount: number;
+      replyCount: number;
+      favoriteCount: number;
+    }
   >();
 
   for (let page = 1; ; page += 1) {
@@ -169,19 +177,26 @@ export async function fetchDailyHotPosts(
       if (!Number.isSafeInteger(likeCount) || likeCount < 0) {
         throw new Error('原站点赞数据格式已变化，无法生成今日热帖');
       }
+      const favoriteCount = Number(post.native?.likenum);
+      if (!Number.isSafeInteger(favoriteCount) || favoriteCount < 0) {
+        throw new Error('原站收藏数据格式已变化，无法生成今日热帖');
+      }
       today.set(post.pid, {
         pid: post.pid,
         content: post.content,
         timestamp: post.timestamp,
         likeCount,
         replyCount: post.replyCount,
+        favoriteCount,
       });
     }
     if (reachedPreviousDay) break;
   }
 
   const posts = [...today.values()];
-  const rankedPosts = (metric: 'likeCount' | 'replyCount'): HotPost[] =>
+  const rankedPosts = (
+    metric: 'likeCount' | 'replyCount' | 'favoriteCount',
+  ): HotPost[] =>
     [...posts]
       .sort(
         (left, right) =>
@@ -191,5 +206,9 @@ export async function fetchDailyHotPosts(
       )
       .slice(0, 10)
       .map(({ pid, content }) => ({ pid, content }));
-  return { byLikes: rankedPosts('likeCount'), byReplies: rankedPosts('replyCount') };
+  return {
+    byLikes: rankedPosts('likeCount'),
+    byReplies: rankedPosts('replyCount'),
+    byFavorites: rankedPosts('favoriteCount'),
+  };
 }

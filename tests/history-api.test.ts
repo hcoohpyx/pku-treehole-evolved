@@ -143,6 +143,7 @@ describe('daily hot posts', () => {
     replyCount: number,
     timestamp: number,
     isTop = false,
+    favoriteNum = 0,
     content = `帖子 ${pid} 正文`,
   ): HistoryPost => ({
     pid,
@@ -151,20 +152,20 @@ describe('daily hot posts', () => {
     content,
     replies: [`评论 ${pid}`],
     replyCount,
-    native: { praise_num: praiseNum },
+    native: { praise_num: praiseNum, likenum: favoriteNum },
   });
   const entry = (pid: number) => ({ pid, content: `帖子 ${pid} 正文` });
 
-  it('loads today across pages and ranks posts by likes or replies', async () => {
+  it('loads today across pages and ranks posts by likes, replies, or favorites', async () => {
     const fetchPage = vi
       .fn()
       .mockResolvedValueOnce([
-        post(101, 3, 20, time(12, 10)),
+        post(101, 3, 20, time(12, 10), false, 5),
         post(90, 100, 100, time(11, 23), true),
-        post(102, 9, 2, time(12, 11)),
+        post(102, 9, 2, time(12, 11), false, 8),
       ])
       .mockResolvedValueOnce([
-        post(103, 9, 5, time(12, 12)),
+        post(103, 9, 5, time(12, 12), false, 6),
         post(91, 50, 50, time(11, 22)),
       ]);
 
@@ -173,6 +174,7 @@ describe('daily hot posts', () => {
     ).resolves.toEqual({
       byLikes: [entry(103), entry(102), entry(101)],
       byReplies: [entry(101), entry(103), entry(102)],
+      byFavorites: [entry(102), entry(103), entry(101)],
     });
     expect(fetchPage.mock.calls.map((call) => call[0])).toEqual([1, 2]);
   });
@@ -194,16 +196,19 @@ describe('daily hot posts', () => {
     ).resolves.toEqual({
       byLikes: [entry(101), entry(102)],
       byReplies: [entry(102), entry(101)],
+      byFavorites: [entry(102), entry(101)],
     });
   });
 
   it('keeps only the top ten posts in each ranking', async () => {
-    const fetchPage = vi.fn().mockResolvedValueOnce([
-      ...Array.from({ length: 12 }, (_, index) =>
-        post(200 + index, index, 12 - index, time(12, 12) - index),
-      ),
-      post(99, 100, 100, time(11, 23)),
-    ]);
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce([
+        ...Array.from({ length: 12 }, (_, index) =>
+          post(200 + index, index, 12 - index, time(12, 12) - index, false, 12 - index),
+        ),
+        post(99, 100, 100, time(11, 23)),
+      ]);
 
     const result = await fetchDailyHotPosts(
       new AbortController().signal,
@@ -216,6 +221,9 @@ describe('daily hot posts', () => {
     expect(result.byReplies).toEqual(
       Array.from({ length: 10 }, (_, index) => entry(200 + index)),
     );
+    expect(result.byFavorites).toEqual(
+      Array.from({ length: 10 }, (_, index) => entry(200 + index)),
+    );
   });
 
   it('fails instead of inventing likes when the API schema changes', async () => {
@@ -223,5 +231,15 @@ describe('daily hot posts', () => {
     await expect(
       fetchDailyHotPosts(new AbortController().signal, now, async () => [item]),
     ).rejects.toThrow('点赞数据格式');
+  });
+
+  it('fails instead of inventing favorites when the API schema changes', async () => {
+    const item = {
+      ...post(101, 1, 2, time(12, 10)),
+      native: { praise_num: 1 },
+    };
+    await expect(
+      fetchDailyHotPosts(new AbortController().signal, now, async () => [item]),
+    ).rejects.toThrow('收藏数据格式');
   });
 });

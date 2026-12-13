@@ -272,7 +272,9 @@ try {
   await openPanel();
   await clickTab('外观');
   assert.deepEqual(
-    await evaluate(`[...document.querySelectorAll('.pte-panel select')[0].options].map((option) => option.value)`),
+    await evaluate(
+      `[...document.querySelectorAll('.pte-panel select')[0].options].map((option) => option.value)`,
+    ),
     ['system', 'light', 'dark'],
   );
   await evaluate(`(() => {

@@ -1,6 +1,6 @@
 # PKU Treehole Evolved
 
-北大树洞本地浏览器扩展，基于 WXT、Vue 3、TypeScript 和 Manifest V3。优先适配 Microsoft Edge；设置、收藏和隐藏列表保存在 `browser.storage.local`。
+北大树洞本地浏览器扩展，基于 WXT、Vue 3、TypeScript 和 Manifest V3，支持 Google Chrome 和 Microsoft Edge；设置、收藏和隐藏列表保存在 `browser.storage.local`。
 
 ## 使用日期筛选
 
@@ -66,9 +66,14 @@ npm run test:browser-history
 
 这些是可复现的模拟结果，不是线上耗时承诺。测试还覆盖周期波动、历史发帖量突变、预测越过历史末尾和长时间戳平台；实际效果取决于时间分布和原站对深页的支持。
 
-在 Edge 扩展管理页启用开发人员模式，加载 `.output/chrome-mv3`。更新后重新加载该扩展并刷新树洞页面。
+`npm run build` 默认生成 Chromium Manifest V3 产物 `.output/chrome-mv3`，同一目录可直接安装到 Chrome 或 Edge；目录名中的 `chrome` 是 WXT 的构建目标，并非 Edge 专用包。
 
-`test:browser-history` 构建后启动独立的无头 Edge/Chromium，通过拦截网络请求提供模拟原站和数据，覆盖两个版本的真实 MV3 内容脚本、原生分页响应、完整字段、追加时卡片保持、原生详情和返回首页；日期算法与回复屏蔽另由单元测试覆盖。它不连接个人浏览器会话，不读取真实账号数据。Windows 默认查找 Edge，其他安装位置可通过 `BROWSER_BIN` 指定。
+- **Chrome**：打开 `chrome://extensions`，启用「开发者模式」，点击「加载已解压的扩展程序」，选择 `.output/chrome-mv3`。
+- **Edge**：打开 `edge://extensions`，启用「开发人员模式」，点击「加载解压缩的扩展」，选择同一个 `.output/chrome-mv3`。
+
+更新后重新加载该扩展并刷新树洞页面。开发模式可分别运行 `npm run dev -- -b chrome` 或 `npm run dev -- -b edge`。
+
+`test:browser-history` 构建后启动独立的无头 Chrome、Edge 或 Chromium，通过拦截网络请求提供模拟原站和数据，覆盖两个版本的真实 MV3 内容脚本、原生分页响应、完整字段、追加时卡片保持、原生详情和返回首页；日期算法与回复屏蔽另由单元测试覆盖。它不连接个人浏览器会话，不读取真实账号数据。Windows 会自动查找 Chrome 和 Edge，其他安装位置可通过 `BROWSER_BIN` 指定。
 
 真实账号下的接口权限、服务端深页限制和线上样式仍需在登录后的树洞页面验收；本地模拟通过不等同于已经完成线上测试。
 
@@ -85,4 +90,4 @@ npm run test:browser-history
 - 首页和原站详情分别显示「更多功能」，详情入口位于主帖正文之后、评论之前。即使首页与详情同时显示同一洞号，复制、收藏和回复操作也按点击位置识别内容。详情主帖不会被列表筛选或手动隐藏规则遮住。
 - 增强入口使用 64 × 64px 紫白图标，点击打开，鼠标或触屏拖动可调整位置；拖动不会误触打开。位置单独保存在 `browser.storage.local.launcherPosition`，窗口缩放后保持在可视区域内。
 - 宽窗口打开面板时预留右侧 390px 空间，原站详情抽屉同步左移。宽度不超过 760px 时改为底部面板（最多占一半高度），保留上方独立阅读区域。关闭面板或按 Esc 后恢复布局。
-- `npm run test:browser-layout` 使用独立 Edge/Chromium 测试档案验证详情操作、图标加载、真实指针拖动、位置恢复、推开布局及窄屏适配，不接触登录账号。测试截图位于 `.wxt/detail-dock-desktop.png` 与 `.wxt/detail-dock-mobile.png`。
+- `npm run test:browser-layout` 使用独立 Chrome/Edge/Chromium 测试档案验证详情操作、图标加载、真实指针拖动、位置恢复、推开布局及窄屏适配，不接触登录账号。测试截图位于 `.wxt/detail-dock-desktop.png` 与 `.wxt/detail-dock-mobile.png`。

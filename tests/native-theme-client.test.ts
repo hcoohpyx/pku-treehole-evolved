@@ -48,9 +48,7 @@ function response(mode: 'light' | 'dark' | 'system', id: string | null = request
 }
 
 function send(data: unknown, origin = NATIVE_THEME_ORIGIN) {
-  window.dispatchEvent(
-    new MessageEvent('message', { data, origin, source: window }),
-  );
+  window.dispatchEvent(new MessageEvent('message', { data, origin, source: window }));
 }
 
 describe('isolated native theme client', () => {

@@ -147,7 +147,7 @@ describe('ContentPanel filtering', () => {
       historyComplete: false,
       historyProgress: null,
       hotStatus: 'loading',
-      hotPosts: { byLikes: [], byReplies: [] },
+      hotPosts: { byLikes: [], byReplies: [], byFavorites: [] },
     });
     state.settings.filters.excludeKeywords = ['广告'];
     state.settings.filters.minLength = 20;
@@ -226,7 +226,7 @@ describe('ContentPanel filtering', () => {
       historyComplete: false,
       historyProgress: null,
       hotStatus: 'loading',
-      hotPosts: { byLikes: [], byReplies: [] },
+      hotPosts: { byLikes: [], byReplies: [], byFavorites: [] },
     });
     state.settings.filters.dateFrom = '2026-12-10';
     state.settings.filters.dateTo = '2026-12-10';
@@ -275,7 +275,7 @@ describe('ContentPanel filtering', () => {
       historyComplete: false,
       historyProgress: null,
       hotStatus: 'loading',
-      hotPosts: { byLikes: [], byReplies: [] },
+      hotPosts: { byLikes: [], byReplies: [], byFavorites: [] },
     });
     const commands: PanelCommand[] = [];
     const host = document.createElement('div');
@@ -327,7 +327,7 @@ describe('ContentPanel daily hot posts', () => {
       historyComplete: false,
       historyProgress: null,
       hotStatus: 'loading',
-      hotPosts: { byLikes: [], byReplies: [] },
+      hotPosts: { byLikes: [], byReplies: [], byFavorites: [] },
     });
     const commands: PanelCommand[] = [];
     const host = document.createElement('div');
@@ -371,6 +371,13 @@ describe('ContentPanel daily hot posts', () => {
           { pid: 102, content: '第四名正文不应显示' },
           { pid: 104, content: '第五名正文不应显示' },
         ],
+        byFavorites: [
+          { pid: 104, content: '收藏榜第一名正文' },
+          { pid: 102, content: '收藏榜第二名正文' },
+          { pid: 103, content: '收藏榜第三名正文' },
+          { pid: 105, content: '第四名正文不应显示' },
+          { pid: 101, content: '第五名正文不应显示' },
+        ],
       };
       await nextTick();
       expect(visibleIds()).toEqual(['#101', '#102', '#103', '#104', '#105']);
@@ -390,6 +397,9 @@ describe('ContentPanel daily hot posts', () => {
       );
       await click('按评论');
       expect(visibleIds()).toEqual(['#103', '#101', '#105', '#102', '#104']);
+      expect(host.querySelectorAll('.pte-hot-content')).toHaveLength(3);
+      await click('最多收藏');
+      expect(visibleIds()).toEqual(['#104', '#102', '#103', '#105', '#101']);
       expect(host.querySelectorAll('.pte-hot-content')).toHaveLength(3);
       host.querySelector<HTMLButtonElement>('[aria-label="打开洞号 103"]')!.click();
       expect(commands).toContainEqual({ type: 'open-hot', pid: 103 });

@@ -93,7 +93,8 @@ export function parseRemotePost(raw: unknown): RemoteTreeholePost | null {
 function apiErrorFor(body: Record<string, unknown>): TreeholeApiError {
   const code = Number(body.code);
   const message = typeof body.message === 'string' ? body.message : '';
-  if (code === 42901) return new TreeholeApiError('树洞提示请求过于频繁，请稍后重试', code);
+  if (code === 42901)
+    return new TreeholeApiError('树洞提示请求过于频繁，请稍后重试', code);
   if (code === 40002) {
     return new TreeholeApiError('树洞要求身份验证，请先在原页面完成验证', code);
   }
@@ -102,7 +103,10 @@ function apiErrorFor(body: Record<string, unknown>): TreeholeApiError {
 
 export function createTreeholeApi(env: TreeholeApiEnvironment) {
   return {
-    async fetchPostPage(page: number, signal?: AbortSignal): Promise<RemoteTreeholePost[]> {
+    async fetchPostPage(
+      page: number,
+      signal?: AbortSignal,
+    ): Promise<RemoteTreeholePost[]> {
       if (!Number.isSafeInteger(page) || page < 1) throw new Error(`无效页码：${page}`);
       const token = env.getItem('token') ?? readCookie(env.getCookie(), 'pku_token');
       if (!token) throw new TreeholeApiError('未检测到树洞登录状态，请先登录');

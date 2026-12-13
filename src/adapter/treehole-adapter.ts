@@ -97,7 +97,9 @@ export class TreeholeAdapter {
     );
     const replyElements = [
       ...row.querySelectorAll<HTMLElement>(
-        desktop ? ':scope > .comment-box, :scope > .box:has(.box-content-detail)' : '.itemReplyC .replyItem',
+        desktop
+          ? ':scope > .comment-box, :scope > .box:has(.box-content-detail)'
+          : '.itemReplyC .replyItem',
       ),
     ].filter((reply) => reply !== root);
     const replyTexts = replyElements.map(textWithoutExtensionUi);
