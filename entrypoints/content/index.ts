@@ -25,6 +25,7 @@ import {
   DEFAULT_USER_DATA,
 } from '../../src/core/defaults';
 import { matchesFilters } from '../../src/core/filter';
+import { getSiteCapabilities } from '../../src/core/site-capabilities';
 import type {
   PanelCommand,
   PanelState,
@@ -62,7 +63,16 @@ const DARK_COLORS = {
   replyColor: '#2b2930',
 };
 
+function isHistoryDateError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.message.startsWith('无效日期：') ||
+      error.message === '开始日期不能晚于结束日期')
+  );
+}
+
 export class TreeholeController {
+  private capabilities = getSiteCapabilities();
   private settings = structuredClone(DEFAULT_SETTINGS);
   private data = structuredClone(DEFAULT_USER_DATA);
   // The same PID can be mounted in both the feed and the native detail drawer.
@@ -70,6 +80,7 @@ export class TreeholeController {
   private readonly adapter = new TreeholeAdapter(document);
   private readonly host = document.createElement('div');
   private readonly panelState = reactive<PanelState>({
+    capabilities: this.capabilities,
     settings: this.settings,
     data: this.data,
     activeFolderId: DEFAULT_FOLDER_ID,
@@ -150,7 +161,7 @@ export class TreeholeController {
       : 'light';
     document.addEventListener('click', this.handlePostAction, true);
     browser.storage.onChanged.addListener(this.handleStorageChange);
-    this.nativeTheme.start(this.acceptNativeTheme);
+    if (this.capabilities.nativeTheme) this.nativeTheme.start(this.acceptNativeTheme);
     this.applyAppearance();
     this.adapter.start((posts) => this.addPosts(posts));
     void this.loadDailyHot();
@@ -213,6 +224,12 @@ export class TreeholeController {
   onLocationChange(url = new URL(location.href)): void {
     // WXT's Navigation API event may arrive before window.location is committed.
     this.routeUrl = url;
+    const couldSyncTheme = this.capabilities.nativeTheme;
+    this.capabilities = getSiteCapabilities(url.pathname);
+    this.panelState.capabilities = this.capabilities;
+    if (!couldSyncTheme && this.capabilities.nativeTheme) {
+      this.nativeTheme.start(this.acceptNativeTheme);
+    }
     if (this.host.isConnected) this.refreshPosts();
   }
 
@@ -306,6 +323,7 @@ export class TreeholeController {
   private syncHistorySession(): void {
     const { dateFrom, dateTo } = this.settings.filters;
     const active =
+      this.capabilities.nativeHistory &&
       !this.isPostDetail() &&
       this.settings.features.search &&
       Boolean(dateFrom || dateTo);
@@ -340,14 +358,19 @@ export class TreeholeController {
             void this.updateSettings(settings);
           }
         });
-        this.historyFeed = new NativeHistoryFeed(() => void this.loadHistory());
-        this.historyReady = this.historyFeed.start();
+        this.startHistoryFeed();
         void this.loadHistory();
       }
     }
     this.historyView?.mount(
       [...this.posts.values()].find((post) => !post.isDetail)?.row,
     );
+  }
+
+  private startHistoryFeed(): void {
+    if (this.historyFeed) return;
+    this.historyFeed = new NativeHistoryFeed(() => void this.loadHistory());
+    this.historyReady = this.historyFeed.start();
   }
 
   private setHistoryMessage(message: string): void {
@@ -400,7 +423,18 @@ export class TreeholeController {
     this.panelState.historyProgress = locating ? null : 0;
     this.setHistoryMessage(locating ? '正在定位日期…' : '正在加载本批历史帖子…');
     try {
-      await this.historyReady;
+      this.startHistoryFeed();
+      const feed = this.historyFeed;
+      try {
+        await this.historyReady;
+      } catch (error) {
+        if (this.historyFeed === feed) {
+          this.historyFeed?.destroy();
+          this.historyFeed = null;
+          this.historyReady = null;
+        }
+        throw error;
+      }
       if (controller.signal.aborted || this.destroyed) return;
       if (!this.historySession) {
         const end = parseDate(this.settings.filters.dateTo);
@@ -465,10 +499,11 @@ export class TreeholeController {
     } catch (error) {
       if (this.historyAbort !== controller || this.destroyed) return;
       this.panelState.historyProgress = null;
-      this.panelState.historyPauseReason = 'error';
-      this.setHistoryMessage(
-        error instanceof Error ? error.message : '历史加载失败，请稍后重试',
-      );
+      const invalidDate = isHistoryDateError(error);
+      this.panelState.historyPauseReason = invalidDate ? 'invalid' : 'error';
+      const message =
+        error instanceof Error ? error.message : '历史加载失败，请稍后重试';
+      this.setHistoryMessage(invalidDate ? `${message}，请修改日期范围` : message);
     } finally {
       if (this.historyAbort === controller) {
         this.historyAbort = null;
@@ -767,7 +802,7 @@ export class TreeholeController {
 
   private async updateSettings(settings: Settings): Promise<void> {
     const next = normalizeSettings(settings);
-    if (next.theme.mode !== this.settings.theme.mode) {
+    if (this.capabilities.nativeTheme && next.theme.mode !== this.settings.theme.mode) {
       try {
         await this.nativeTheme.setMode(next.theme.mode);
       } catch (error) {
@@ -937,7 +972,7 @@ export class TreeholeController {
       this.syncPanelState();
       this.applyAppearance();
       this.refreshPosts();
-      if (next.theme.mode !== previousMode) {
+      if (this.capabilities.nativeTheme && next.theme.mode !== previousMode) {
         const requestedMode = next.theme.mode;
         void this.nativeTheme.setMode(requestedMode).catch((error: unknown) => {
           if (this.destroyed) return;

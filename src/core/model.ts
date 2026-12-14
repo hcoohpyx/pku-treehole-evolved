@@ -1,3 +1,5 @@
+import type { SiteCapabilities } from './site-capabilities';
+
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type CommentPosition = 'native' | 'below';
 
@@ -107,6 +109,7 @@ export interface HotPost {
 
 export interface PanelState {
   launcherPosition?: { x: number; y: number };
+  capabilities?: SiteCapabilities;
   settings: Settings;
   data: UserData;
   activeFolderId: string;
@@ -117,7 +120,7 @@ export interface PanelState {
   historyActive: boolean;
   historyComplete: boolean;
   historyProgress: number | null;
-  historyPauseReason?: 'stopped' | 'error' | 'filtered' | null;
+  historyPauseReason?: 'stopped' | 'error' | 'filtered' | 'invalid' | null;
   hotStatus: 'loading' | 'ready' | 'error';
   hotError?: string;
   hotPosts: { byLikes: HotPost[]; byReplies: HotPost[]; byFavorites: HotPost[] };

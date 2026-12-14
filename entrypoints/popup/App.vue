@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, toRaw } from 'vue';
+import launcherIcon from '../../assets/launcher.png?inline';
 import { DEFAULT_SETTINGS } from '../../src/core/defaults';
 import type { FeatureSettings, Settings, UserData } from '../../src/core/model';
 import {
@@ -14,6 +15,8 @@ const data = ref<UserData | null>(null);
 const loaded = ref(false);
 const saving = ref(false);
 const saved = ref(false);
+const saveError = ref('');
+let savedTimer: number | undefined;
 
 const features: Array<{
   key: keyof FeatureSettings;
@@ -58,25 +61,40 @@ onMounted(async () => {
   loaded.value = true;
 });
 
+onBeforeUnmount(() => window.clearTimeout(savedTimer));
+
 async function persist(): Promise<void> {
   if (!loaded.value) return;
   saving.value = true;
   saved.value = false;
-  await saveSettings(normalizeSettings(structuredClone(settings)));
-  saving.value = false;
-  saved.value = true;
-  window.setTimeout(() => {
-    saved.value = false;
-  }, 1500);
+  saveError.value = '';
+  window.clearTimeout(savedTimer);
+  try {
+    const snapshot = structuredClone(toRaw(settings));
+    await saveSettings(normalizeSettings(snapshot));
+    saved.value = true;
+    savedTimer = window.setTimeout(() => {
+      saved.value = false;
+    }, 1500);
+  } catch {
+    saveError.value = '设置保存失败，请重试。';
+  } finally {
+    saving.value = false;
+  }
 }
 </script>
 
 <template>
   <main class="popup">
-    <header>
-      <p class="eyebrow">LOCAL EXTENSION · MVP</p>
-      <h1>PKU Treehole Evolved</h1>
-      <p>只处理已加载内容，设置与记录仅保存在当前浏览器。</p>
+    <header class="popup-header">
+      <div class="popup-brand">
+        <img class="popup-mark" :src="launcherIcon" alt="" width="44" height="44" />
+        <div>
+          <p class="eyebrow">PKU · LOCAL EXTENSION</p>
+          <h1>Treehole Evolved</h1>
+        </div>
+      </div>
+      <p class="popup-intro">按需读取树洞内容，设置与收藏仅保存在当前浏览器。</p>
     </header>
 
     <section>
@@ -114,7 +132,12 @@ async function persist(): Promise<void> {
         </select>
       </label>
       <label class="compact">
-        <input v-model="settings.theme.compact" type="checkbox" @change="persist" />
+        <input
+          v-model="settings.theme.compact"
+          type="checkbox"
+          role="switch"
+          @change="persist"
+        />
         启用紧凑模式
       </label>
     </section>
@@ -128,6 +151,7 @@ async function persist(): Promise<void> {
 
     <footer aria-live="polite">
       <span v-if="saving">正在保存…</span>
+      <span v-else-if="saveError" role="alert">{{ saveError }}</span>
       <span v-else-if="saved">设置已保存</span>
       <span v-else>在树洞页面点击「树洞增强」管理详细功能</span>
     </footer>

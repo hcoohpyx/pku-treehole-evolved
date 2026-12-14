@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HistoryResultsView } from '../src/ui/history-results';
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.useRealTimers();
+});
 describe('date controls around the native list', () => {
   it('leaves native cards and virtualization intact and removes only extension controls', () => {
     document.body.innerHTML =
@@ -67,6 +70,48 @@ describe('date controls around the native list', () => {
     expect(view.root.querySelector<HTMLElement>('.pte-history-progress')!.hidden).toBe(
       true,
     );
+    view.destroy();
+  });
+
+  it('replaces the native loading text in place and restores it on destroy', () => {
+    document.body.innerHTML =
+      '<div id="eagleMapContainer"><div id="table_list"><div class="flow-chunk"><div id="native-loader" style="color: white; font-size: 20px; text-align: center">加载中...</div></div></div></div>';
+    const view = new HistoryResultsView(() => {});
+    view.mount();
+    view.update('加载中', true, false);
+    const loader = document.getElementById('native-loader')!;
+    const footer = document.querySelector<HTMLElement>('.pte-history-footer')!;
+    expect(loader.hidden).toBe(true);
+    expect(footer.nextElementSibling).toBe(loader);
+    expect(footer.style.color).toBe('white');
+    expect(footer.style.fontSize).toBe('20px');
+    expect(footer.style.textAlign).toBe('center');
+    expect(footer.textContent).toBe('正在探索更多神洞...');
+    view.destroy();
+    expect(loader.hidden).toBe(false);
+  });
+
+  it('alternates loading messages every three seconds without resetting on progress', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<div><div id="table_list"></div></div>';
+    const view = new HistoryResultsView(() => {});
+    view.mount();
+    view.update('加载中', true, false);
+    const status = document.querySelector('.pte-history-footer-status')!;
+    expect(status.textContent).toBe('正在探索更多神洞...');
+    vi.advanceTimersByTime(1500);
+    view.update('仍在加载', true, false, 20);
+    vi.advanceTimersByTime(1499);
+    expect(status.textContent).toBe('正在探索更多神洞...');
+    vi.advanceTimersByTime(1);
+    expect(status.textContent).toBe('加载可能较慢，请du耐心等待...');
+    vi.advanceTimersByTime(3000);
+    expect(status.textContent).toBe('正在探索更多神洞...');
+    view.update('完成', false, true, 100);
+    expect(status.textContent).toBe('已到达所选日期范围末尾');
+    vi.advanceTimersByTime(6000);
+    expect(status.textContent).toBe('已到达所选日期范围末尾');
+    view.destroy();
   });
 
   it('shows three skeletons only while loading without native cards', () => {

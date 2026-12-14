@@ -75,6 +75,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  window.history.replaceState({}, '', '/ch/web/');
   document.body.innerHTML =
     '<div id="eagleMapContainer"><div id="table_list"></div></div>';
   settings = structuredClone(DEFAULT_SETTINGS);
@@ -232,6 +233,40 @@ describe('date session with native list rendering', () => {
       '原生列表不可用',
     );
   });
+  it('recreates a failed native bridge when retrying history', async () => {
+    mocks.start
+      .mockRejectedValueOnce(new Error('原生列表不可用'))
+      .mockResolvedValue(undefined);
+    mocks.fetchPage.mockResolvedValue([]);
+    await init();
+    await vi.runAllTimersAsync();
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchPage).not.toHaveBeenCalled();
+
+    await click('重试加载');
+    await vi.runAllTimersAsync();
+
+    expect(mocks.start).toHaveBeenCalledTimes(2);
+    expect(mocks.destroy).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchPage).toHaveBeenCalled();
+    expect(mocks.publish.mock.lastCall![1]).toBe(true);
+  });
+  it('requires a date correction instead of offering an invalid retry', async () => {
+    settings.filters.dateFrom = '2026-12-02';
+    settings.filters.dateTo = '2026-12-01';
+    await init();
+    await vi.runAllTimersAsync();
+
+    expect(document.querySelector('.pte-history-status')?.textContent).toContain(
+      '开始日期不能晚于结束日期，请修改日期范围',
+    );
+    expect(
+      [...document.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === '重试加载',
+      ),
+    ).toBeUndefined();
+    expect(mocks.fetchPage).not.toHaveBeenCalled();
+  });
   it('aborts the old range and discards late results on a date change', async () => {
     let resolve!: (posts: HistoryPost[]) => void;
     let oldSignal!: AbortSignal;
@@ -322,6 +357,29 @@ it('mirrors native theme changes, forwards selections, and cleans up the bridge'
   controller!.destroy();
   controller = undefined;
   expect(mocks.themeDestroy).toHaveBeenCalledOnce();
+});
+
+it('disables unsupported native theme and detail controls on legacy pages', async () => {
+  window.history.replaceState({}, '', '/web/');
+  settings.filters.dateFrom = settings.filters.dateTo = '';
+  await init();
+  expect(mocks.themeStart).not.toHaveBeenCalled();
+
+  const manual = structuredClone(settings);
+  manual.theme.mode = 'dark';
+  change(manual);
+  await Promise.resolve();
+  expect(mocks.themeSetMode).not.toHaveBeenCalled();
+
+  document.querySelector<HTMLButtonElement>('.pte-launcher')!.click();
+  await nextTick();
+  await click('热帖');
+  expect(document.querySelector('.pte-panel-body')?.textContent).toContain(
+    '旧版页面可查看榜单，但不能在原站侧栏打开详情',
+  );
+  await click('外观');
+  const theme = document.querySelector<HTMLSelectElement>('.pte-panel-body select');
+  expect(theme?.disabled).toBe(true);
 });
 
 it('does not mount or request when destroyed before settings finish loading', async () => {

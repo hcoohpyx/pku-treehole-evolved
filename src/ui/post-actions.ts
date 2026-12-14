@@ -82,7 +82,13 @@ export function syncPostActions(
       const openMenus = [
         ...content.querySelectorAll<HTMLDetailsElement>('details[open]'),
       ].map((menu) => menu.dataset.menu);
-      const selectedFolder = content.querySelector('select')?.value;
+      const previousFolderSelect = content.querySelector<HTMLSelectElement>(
+        '[data-menu="favorite"] select',
+      );
+      const selectedFolder =
+        previousFolderSelect?.dataset.folderManuallySelected === 'true'
+          ? previousFolderSelect.value
+          : undefined;
       content.replaceChildren();
 
       if (features.copy) {
@@ -110,27 +116,31 @@ export function syncPostActions(
         const [menu, body] = submenu('收藏', 'favorite');
         const select = document.createElement('select');
         select.setAttribute('aria-label', `选择帖子 ${post.id} 的收藏夹`);
+        const preserveSelection = data.folders.some(
+          (folder) => folder.id === selectedFolder,
+        );
+        const preferredFolderId = preserveSelection ? selectedFolder : activeFolderId;
+        select.dataset.folderManuallySelected = String(preserveSelection);
         data.folders.forEach((folder) => {
           const option = document.createElement('option');
           option.value = folder.id;
           option.textContent = folder.name;
-          option.selected =
-            folder.id ===
-            (data.folders.some((f) => f.id === selectedFolder)
-              ? selectedFolder
-              : activeFolderId);
+          option.selected = folder.id === preferredFolderId;
           select.append(option);
         });
         const button = actionButton('收藏', 'favorite', post.id);
         const updateLabel = () => {
-          const isFavorite = data.folders.some(
-            (folder) =>
-              folder.id === select.value &&
-              folder.posts.some((favorite) => favorite.id === post.id),
-          );
-          button.textContent = isFavorite ? '取消收藏' : '收藏';
+          const folder = data.folders.find((item) => item.id === select.value);
+          const isFavorite = folder?.posts.some((favorite) => favorite.id === post.id);
+          button.textContent =
+            folder && isFavorite
+              ? `取消「${folder.name}」收藏`
+              : `收藏到「${folder?.name ?? '收藏夹'}」`;
         };
-        select.addEventListener('change', updateLabel);
+        select.addEventListener('change', () => {
+          select.dataset.folderManuallySelected = 'true';
+          updateLabel();
+        });
         updateLabel();
         body.append(select, button);
         content.append(menu);
@@ -150,13 +160,19 @@ export function syncPostActions(
   }
 
   post.replyElements.forEach((reply, index) => {
-    reply.querySelectorAll(':scope > .pte-reply-copy').forEach((button) => {
-      button.remove();
-    });
-    if (!features.copy) return;
-    const button = actionButton('复制回复', 'copy-reply', post.id);
-    button.className = 'pte-reply-copy';
+    let button = reply.querySelector<HTMLButtonElement>('.pte-reply-copy');
+    if (!features.copy) {
+      button?.remove();
+      return;
+    }
+    if (!button) {
+      button = actionButton('复制回复', 'copy-reply', post.id);
+      button.className = 'pte-reply-copy';
+    }
+    const nativeActions = reply.querySelector<HTMLElement>('.reply-actions');
+    if (nativeActions) nativeActions.prepend(button);
+    else reply.append(button);
+    button.dataset.postId = post.id;
     button.dataset.replyIndex = String(index);
-    reply.append(button);
   });
 }

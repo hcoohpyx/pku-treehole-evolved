@@ -75,6 +75,18 @@ describe('isolated native theme client', () => {
     expect(listener).toHaveBeenCalledOnce();
   });
 
+  it('rejects legacy pages immediately without creating a timeout', async () => {
+    window.history.replaceState({}, '', '/web/');
+    try {
+      const calls = post.mock.calls.length;
+      await expect(client.setMode('dark')).rejects.toThrow('旧版页面不支持');
+      expect(post).toHaveBeenCalledTimes(calls);
+      expect(vi.getTimerCount()).toBe(1);
+    } finally {
+      window.history.replaceState({}, '', '/ch/web/');
+    }
+  });
+
   it('rejects native errors and clears pending timers', async () => {
     const pending = client.setMode('light');
     const setRequest = post.mock.calls[1]![0] as Record<string, unknown>;

@@ -70,6 +70,7 @@ const posts = Array.from({ length: 72 }, (_, i) => ({
   })),
 }));
 let hotFixture = false;
+let holdHistoryResponses = false;
 const hotDay =
   Date.parse(
     `${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })}T12:00:00+08:00`,
@@ -244,6 +245,7 @@ try {
       body = html;
     else if (url.pathname.includes('/hole/list') || url.pathname === '/api/pku_hole') {
       await delay(150);
+      while (holdHistoryResponses) await delay(25);
       const page = Number(url.searchParams.get('page') || 1),
         limit = Number(url.searchParams.get('limit') || 10),
         source =
@@ -384,10 +386,57 @@ try {
     );
     await evaluate(`document.querySelector('[aria-label="打开树洞增强面板"]').click()`);
     await waitFor(`document.querySelectorAll('input[type=datetime-local]').length===2`);
+    await evaluate(`(()=>{
+      window.lengthProbe=document.querySelector('[data-native-rendered]');
+      window.lengthProbe.querySelector('.content-fold-body').textContent='短';
+      const input=document.querySelectorAll('.pte-panel input[type=number]')[0];
+      input.value='2';input.dispatchEvent(new Event('input',{bubbles:true}));
+    })()`);
+    await waitFor(`window.lengthProbe.classList.contains('pte-filtered')`);
+    assert.equal(
+      await evaluate(
+        `document.querySelectorAll('#table_list .flow-item-row:not(.pte-filtered)').length`,
+      ),
+      9,
+    );
+    await evaluate(`(()=>{
+      const inputs=document.querySelectorAll('.pte-panel input[type=number]');
+      inputs[0].value='';inputs[0].dispatchEvent(new Event('input',{bubbles:true}));
+      inputs[1].value='2';inputs[1].dispatchEvent(new Event('input',{bubbles:true}));
+    })()`);
+    await waitFor(
+      `!window.lengthProbe.classList.contains('pte-filtered') && [...document.querySelectorAll('#table_list .flow-item-row')].filter(row=>row!==window.lengthProbe).every(row=>row.classList.contains('pte-filtered'))`,
+    );
+    await evaluate(`(()=>{
+      const input=document.querySelectorAll('.pte-panel input[type=number]')[1];
+      input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+    })()`);
+    await waitFor(
+      `document.querySelectorAll('#table_list .flow-item-row.pte-filtered').length===0`,
+    );
+    holdHistoryResponses = true;
     await evaluate(
       `document.querySelectorAll('input[type=datetime-local]').forEach((input,index)=>{input.value=index===0?'2026-12-10T00:00':'2026-12-10T23:59';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));})`,
     );
     await waitFor(`document.querySelector('.pte-history-skeletons')?.hidden===false`);
+    await evaluate(`(()=>{
+      const chunk=document.createElement('div');chunk.className='flow-chunk';
+      const loader=document.createElement('div');loader.id='native-loading-fixture';
+      loader.style.cssText='color: white; font-size: 20px; text-align: center;';
+      loader.textContent='加载中...';chunk.append(loader);
+      document.getElementById('table_list').append(chunk);
+    })()`);
+    await waitFor(
+      `document.querySelector('#native-loading-fixture')?.hidden && document.querySelector('.pte-history-footer')?.nextElementSibling?.id==='native-loading-fixture'`,
+    );
+    holdHistoryResponses = false;
+    const nativeLoadingStyle = await evaluate(
+      `(()=>{const footer=document.querySelector('.pte-history-footer');const style=getComputedStyle(footer);return {color:style.color,fontSize:style.fontSize,textAlign:style.textAlign,text:footer.textContent};})()`,
+    );
+    assert.equal(nativeLoadingStyle.color, 'rgb(255, 255, 255)');
+    assert.equal(nativeLoadingStyle.fontSize, '20px');
+    assert.equal(nativeLoadingStyle.textAlign, 'center');
+    assert.equal(nativeLoadingStyle.text, '正在探索更多神洞...');
     assert.equal(
       await evaluate(`document.querySelectorAll('.pte-skeleton-card').length`),
       3,
@@ -437,6 +486,12 @@ try {
       ),
       2,
     );
+    const allRepliesStyle = await evaluate(
+      `(()=>{const s=getComputedStyle(document.querySelector('.pte-all-replies'));return {background:s.backgroundColor,border:s.borderTopWidth};})()`,
+    );
+    assert.notEqual(allRepliesStyle.background, 'rgba(0, 0, 0, 0)');
+    assert.notEqual(allRepliesStyle.background, 'transparent');
+    assert.equal(allRepliesStyle.border, '1px');
     assert(
       await evaluate(
         `(()=>{const b=document.querySelector('.content-fold-body');return b.scrollHeight>b.clientHeight && !document.querySelector('.pte-reading-toggle').hidden;})()`,
@@ -471,6 +526,19 @@ try {
       ),
     );
     await evaluate(`document.querySelector('.pte-actions-toggle').click()`);
+    await evaluate(`(() => {
+      const root = document.documentElement;
+      root.classList.remove('pte-theme-light');
+      root.classList.add('pte-theme-dark');
+      const colors = {
+        '--pte-bg': '#121212',
+        '--pte-text': '#e6e1e5',
+        '--pte-card': '#1d1b20',
+        '--pte-reply': '#2b2930',
+      };
+      for (const [name, value] of Object.entries(colors)) root.style.setProperty(name, value);
+    })()`);
+    await delay(100);
     const screenshot = await send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(
       path.join(work, legacyScreenshotName(route)),

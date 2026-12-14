@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, ref, toRaw, watch } from 'vue';
 import { DEFAULT_FILTERS, DEFAULT_FOLDER_ID } from '../core/defaults';
 import { applyDateShortcut, type DateShortcut } from '../core/date-shortcuts';
+import { parseDate } from '../core/date-history';
+import { getSiteCapabilities } from '../core/site-capabilities';
 import launcherIcon from '../../assets/launcher.png?inline';
 import { usePanelLayout } from './use-panel-layout';
 import type {
@@ -44,14 +46,18 @@ const hotMetric = ref<'likes' | 'replies' | 'favorites'>('likes');
 const excludeInput = ref('');
 const dateFrom = ref('');
 const dateTo = ref('');
-const minLength = ref('');
-const maxLength = ref('');
+const minLength = ref<string | number>('');
+const maxLength = ref<string | number>('');
 const ruleName = ref('');
+const editingRuleId = ref<string | null>(null);
+let filtersBeforeRuleEdit: FilterSettings | null = null;
 const folderName = ref('');
 const themeMode = ref<ThemeMode>('system');
 const commentPosition = ref<CommentPosition>('below');
 const compact = ref(false);
 const dateShortcutError = ref('');
+const dateRangeError = ref('');
+const lengthRangeError = ref('');
 
 function quickDate(action: DateShortcut): void {
   const range = applyDateShortcut(action, dateFrom.value, dateTo.value);
@@ -71,6 +77,16 @@ const showHistoryProgress = computed(
     props.state.autoLoading &&
     !props.state.historyComplete,
 );
+const canResumeHistory = computed(() =>
+  Boolean(
+    props.state.historyActive &&
+    props.state.historyPauseReason &&
+    props.state.historyPauseReason !== 'invalid' &&
+    !props.state.autoLoading &&
+    !props.state.historyComplete,
+  ),
+);
+const capabilities = computed(() => props.state.capabilities ?? getSiteCapabilities());
 const activeFolder = computed(
   () =>
     props.state.data.folders.find(
@@ -128,10 +144,13 @@ function syncThemeDraft(theme: ThemeSettings): void {
   compact.value = theme.compact;
 }
 
-watch(() => props.state.settings.filters, syncFilterDraft, {
-  deep: true,
-  immediate: true,
-});
+watch(
+  () => props.state.settings.filters,
+  (filters) => {
+    if (!editingRuleId.value) syncFilterDraft(filters);
+  },
+  { deep: true, immediate: true },
+);
 watch(() => props.state.settings.theme, syncThemeDraft, {
   deep: true,
   immediate: true,
@@ -143,8 +162,8 @@ function updateSettings(update: (settings: Settings) => void): void {
   emit('command', { type: 'update-settings', settings });
 }
 
-function optionalNumber(value: string): number | null {
-  if (!value.trim()) return null;
+function optionalNumber(value: string | number): number | null {
+  if (!String(value).trim()) return null;
   const number = Number(value);
   return Number.isFinite(number) ? Math.max(0, Math.floor(number)) : null;
 }
@@ -154,10 +173,33 @@ function cancelScheduledFilters(): void {
   filterTimer = undefined;
 }
 
+function validateFilters(filters: FilterSettings): boolean {
+  dateRangeError.value = '';
+  lengthRangeError.value = '';
+  try {
+    const from = parseDate(filters.dateFrom);
+    const to = parseDate(filters.dateTo);
+    if (from && to && from.getTime() > to.getTime()) {
+      dateRangeError.value = '开始时间不能晚于结束时间。';
+    }
+  } catch (error) {
+    dateRangeError.value = error instanceof Error ? error.message : '请输入有效日期。';
+  }
+  if (
+    filters.minLength !== null &&
+    filters.maxLength !== null &&
+    filters.minLength > filters.maxLength
+  ) {
+    lengthRangeError.value = '最少字数不能大于最多字数。';
+  }
+  return !dateRangeError.value && !lengthRangeError.value;
+}
+
 function applyFilters(): void {
   cancelScheduledFilters();
   dateShortcutError.value = '';
   const filters = readFilterDraft();
+  if (!validateFilters(filters) || editingRuleId.value) return;
   updateSettings((settings) => {
     settings.filters = filters;
   });
@@ -165,6 +207,7 @@ function applyFilters(): void {
 
 function scheduleFilters(): void {
   cancelScheduledFilters();
+  if (!validateFilters(readFilterDraft()) || editingRuleId.value) return;
   filterTimer = setTimeout(applyFilters, 180);
 }
 
@@ -172,6 +215,11 @@ onBeforeUnmount(cancelScheduledFilters);
 
 function resetFilters(): void {
   cancelScheduledFilters();
+  if (editingRuleId.value) {
+    syncFilterDraft(DEFAULT_FILTERS);
+    validateFilters(readFilterDraft());
+    return;
+  }
   updateSettings((settings) => {
     settings.filters = { ...DEFAULT_FILTERS };
   });
@@ -182,25 +230,57 @@ function saveRule(): void {
   if (!name) return;
   cancelScheduledFilters();
   const filters = readFilterDraft();
+  if (!validateFilters(filters)) return;
+  const editing = Boolean(editingRuleId.value);
   updateSettings((settings) => {
-    settings.filters = filters;
-    settings.savedRules.push({
-      id: crypto.randomUUID(),
-      name,
-      filters: structuredClone(filters),
-    });
+    if (!editing) settings.filters = filters;
+    const existingRule = settings.savedRules.find(
+      (rule) => rule.id === editingRuleId.value,
+    );
+    if (existingRule) {
+      existingRule.name = name;
+      existingRule.filters = structuredClone(filters);
+    } else {
+      settings.savedRules.push({
+        id: crypto.randomUUID(),
+        name,
+        filters: structuredClone(filters),
+      });
+    }
   });
+  cancelRuleEdit();
+}
+
+function editRule(rule: SavedFilterRule): void {
+  cancelScheduledFilters();
+  if (!editingRuleId.value) {
+    filtersBeforeRuleEdit = structuredClone(toRaw(props.state.settings.filters));
+  }
+  editingRuleId.value = rule.id;
+  ruleName.value = rule.name;
+  syncFilterDraft(rule.filters);
+  validateFilters(rule.filters);
+}
+
+function cancelRuleEdit(): void {
+  cancelScheduledFilters();
+  editingRuleId.value = null;
   ruleName.value = '';
+  if (filtersBeforeRuleEdit) syncFilterDraft(filtersBeforeRuleEdit);
+  filtersBeforeRuleEdit = null;
+  validateFilters(readFilterDraft());
 }
 
 function applyRule(rule: SavedFilterRule): void {
   cancelScheduledFilters();
+  cancelRuleEdit();
   updateSettings((settings) => {
-    settings.filters = structuredClone(rule.filters);
+    settings.filters = structuredClone(toRaw(rule.filters));
   });
 }
 
 function deleteRule(ruleId: string): void {
+  if (editingRuleId.value === ruleId) cancelRuleEdit();
   updateSettings((settings) => {
     settings.savedRules = settings.savedRules.filter((rule) => rule.id !== ruleId);
   });
@@ -253,48 +333,85 @@ function selectValue(event: Event): string {
 
   <aside v-else id="pte-panel" class="pte-panel" aria-label="PKU Treehole Evolved">
     <header class="pte-panel-header">
-      <div class="pte-panel-heading">
-        <h1>PKU Treehole Evolved</h1>
-        <p class="pte-panel-subtitle">树洞增强 · 定制你的阅读空间</p>
+      <div class="pte-brand">
+        <img class="pte-brand-mark" :src="launcherIcon" alt="" width="40" height="40" />
+        <div class="pte-panel-heading">
+          <h1>PKU Treehole Evolved</h1>
+          <p class="pte-panel-subtitle">树洞增强 · 定制你的阅读空间</p>
+        </div>
       </div>
-      <button type="button" aria-label="关闭面板" @click="isOpen = false">×</button>
+      <button
+        class="pte-panel-close"
+        type="button"
+        aria-label="关闭面板"
+        @click="isOpen = false"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m7 7 10 10M17 7 7 17" />
+        </svg>
+      </button>
     </header>
 
     <nav class="pte-tabs" aria-label="功能分类">
       <button
         type="button"
         :class="{ active: activeTab === 'filters' }"
+        :aria-current="activeTab === 'filters' ? 'page' : undefined"
         @click="activeTab = 'filters'"
       >
-        筛选
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9M13 4v6M7 14v6" />
+        </svg>
+        <span>筛选</span>
       </button>
       <button
         type="button"
         :class="{ active: activeTab === 'hot' }"
+        :aria-current="activeTab === 'hot' ? 'page' : undefined"
         @click="activeTab = 'hot'"
       >
-        热帖
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M12 3c.7 3.3-2.1 4.5-2.1 7 0 1.3.9 2.2 2 2.2 1.7 0 2.5-1.5 2.1-3.5 2.1 1.6 3.5 3.8 3.5 6.1a5.5 5.5 0 0 1-11 0c0-4.1 2.5-8 5.5-11.8Z"
+          />
+        </svg>
+        <span>热帖</span>
       </button>
       <button
         type="button"
         :class="{ active: activeTab === 'favorites' }"
+        :aria-current="activeTab === 'favorites' ? 'page' : undefined"
         @click="activeTab = 'favorites'"
       >
-        收藏
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6.5 4.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16L12 17l-5.5 3.5Z" />
+        </svg>
+        <span>收藏</span>
       </button>
       <button
         type="button"
         :class="{ active: activeTab === 'manage' }"
+        :aria-current="activeTab === 'manage' ? 'page' : undefined"
         @click="activeTab = 'manage'"
       >
-        管理
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h16M6 7v13h12V7M3 3h18v4H3zM9 11h6" />
+        </svg>
+        <span>管理</span>
       </button>
       <button
         type="button"
         :class="{ active: activeTab === 'appearance' }"
+        :aria-current="activeTab === 'appearance' ? 'page' : undefined"
         @click="activeTab = 'appearance'"
       >
-        外观
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 1.3-3.1 1.8 1.8 0 0 1 1.3-3.1H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3Z"
+          />
+          <path d="M7.5 10h.01M9.5 6.8h.01M14 6.5h.01M17 9h.01" />
+        </svg>
+        <span>外观</span>
       </button>
     </nav>
 
@@ -324,6 +441,7 @@ function selectValue(event: Event): string {
                 v-model="dateFrom"
                 type="datetime-local"
                 step="60"
+                @input="scheduleFilters"
                 @change="applyFilters"
               />
             </label>
@@ -333,10 +451,14 @@ function selectValue(event: Event): string {
                 v-model="dateTo"
                 type="datetime-local"
                 step="60"
+                @input="scheduleFilters"
                 @change="applyFilters"
               />
             </label>
           </div>
+          <p v-if="dateRangeError" class="pte-help" role="alert">
+            {{ dateRangeError }}
+          </p>
           <p class="pte-help">
             精确到分钟，含起止时间；滚动到底部自动加载，清空后返回当前列表。
           </p>
@@ -407,9 +529,18 @@ function selectValue(event: Event): string {
               />
             </label>
           </div>
+          <p v-if="lengthRangeError" class="pte-help" role="alert">
+            {{ lengthRangeError }}
+          </p>
           <p class="pte-help">仅计主帖，忽略空白；文字、数字与标点均计入。</p>
           <div class="pte-button-row">
-            <button class="pte-button" type="button" @click="applyFilters">
+            <button
+              class="pte-button"
+              type="button"
+              :disabled="Boolean(editingRuleId)"
+              :title="editingRuleId ? '保存或取消规则编辑后可应用筛选' : undefined"
+              @click="applyFilters"
+            >
               应用筛选
             </button>
             <button class="pte-button secondary" type="button" @click="resetFilters">
@@ -457,12 +588,7 @@ function selectValue(event: Event): string {
               停止自动加载
             </button>
             <button
-              v-if="
-                state.historyActive &&
-                state.historyPauseReason &&
-                !state.autoLoading &&
-                !state.historyComplete
-              "
+              v-if="canResumeHistory"
               class="pte-button secondary"
               type="button"
               @click="emit('command', { type: 'load-history' })"
@@ -475,17 +601,35 @@ function selectValue(event: Event): string {
         <section class="pte-section">
           <h2>筛选规则管理</h2>
           <label class="pte-field">
-            <span>保存当前全部筛选条件</span>
+            <span>
+              {{
+                editingRuleId ? '编辑规则名称和上方筛选条件' : '保存当前全部筛选条件'
+              }}
+            </span>
             <input v-model="ruleName" placeholder="规则名称" @keyup.enter="saveRule" />
           </label>
-          <button class="pte-button secondary" type="button" @click="saveRule">
-            保存规则
-          </button>
+          <p v-if="editingRuleId" class="pte-help">
+            正在编辑独立草稿，不会自动应用；保存修改仅更新规则，点击「应用」可启用。
+          </p>
+          <div class="pte-button-row">
+            <button class="pte-button secondary" type="button" @click="saveRule">
+              {{ editingRuleId ? '保存修改' : '保存规则' }}
+            </button>
+            <button
+              v-if="editingRuleId"
+              class="pte-button secondary"
+              type="button"
+              @click="cancelRuleEdit"
+            >
+              取消编辑
+            </button>
+          </div>
           <div v-if="state.settings.savedRules.length" class="pte-list">
             <div
               v-for="rule in state.settings.savedRules"
               :key="rule.id"
               class="pte-list-item"
+              :class="{ active: editingRuleId === rule.id }"
             >
               <div class="pte-list-item-header">
                 <strong>{{ rule.name }}</strong>
@@ -496,6 +640,13 @@ function selectValue(event: Event): string {
                     @click="applyRule(rule)"
                   >
                     应用
+                  </button>
+                  <button
+                    class="pte-button secondary"
+                    type="button"
+                    @click="editRule(rule)"
+                  >
+                    编辑
                   </button>
                   <button
                     class="pte-button danger"
@@ -518,6 +669,9 @@ function selectValue(event: Event): string {
             <span>今日热帖</span>
             <time class="pte-hot-date">{{ hotDateLabel() }}</time>
           </h2>
+          <p v-if="!capabilities.nativeDetail" class="pte-help">
+            旧版页面可查看榜单，但不能在原站侧栏打开详情；请切换到新版树洞页面。
+          </p>
           <p v-if="state.hotStatus === 'loading'" class="pte-empty" role="status">
             加载中
           </p>
@@ -565,6 +719,12 @@ function selectValue(event: Event): string {
                 <button
                   class="pte-hot-item"
                   type="button"
+                  :disabled="!capabilities.nativeDetail"
+                  :title="
+                    capabilities.nativeDetail
+                      ? '在原站侧栏打开详情'
+                      : '旧版页面不支持原站详情侧栏'
+                  "
                   :aria-label="`打开洞号 ${post.pid}`"
                   @click="emit('command', { type: 'open-hot', pid: post.pid })"
                 >
@@ -746,13 +906,22 @@ function selectValue(event: Event): string {
           <h2>页面主题</h2>
           <label class="pte-field">
             <span>主题模式</span>
-            <select v-model="themeMode" @change="applyTheme">
+            <select
+              v-model="themeMode"
+              :disabled="!capabilities.nativeTheme"
+              @change="applyTheme"
+            >
               <option value="system">跟随系统</option>
               <option value="light">浅色模式</option>
               <option value="dark">深色模式</option>
             </select>
           </label>
-          <p class="pte-help">与原站主题设置双向同步，页面沿用原站配色。</p>
+          <p v-if="capabilities.nativeTheme" class="pte-help">
+            与原站主题设置双向同步，页面沿用原站配色。
+          </p>
+          <p v-else class="pte-help">
+            旧版页面不支持原站主题同步；评论位置和紧凑模式仍可使用。
+          </p>
           <label class="pte-field">
             <span>评论位置</span>
             <select v-model="commentPosition" @change="applyTheme">
@@ -760,10 +929,15 @@ function selectValue(event: Event): string {
               <option value="below">主帖下方</option>
             </select>
           </label>
-          <p class="pte-help">下方模式保留两条摘要和查看全部回复。</p>
+          <p class="pte-help">下方模式最多保留两条摘要，有更多回复时可查看全部。</p>
           <label class="pte-check">
-            <input v-model="compact" type="checkbox" @change="applyTheme" />
-            紧凑模式
+            <input
+              v-model="compact"
+              type="checkbox"
+              role="switch"
+              @change="applyTheme"
+            />
+            <span>紧凑模式</span>
           </label>
           <p class="pte-help">紧凑模式会缩小帖子间距、卡片内边距和回复区间隔。</p>
         </section>

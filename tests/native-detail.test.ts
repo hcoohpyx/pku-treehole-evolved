@@ -167,6 +167,19 @@ describe('isolated-world openNativeDetail', () => {
     },
   );
 
+  it('rejects legacy pages immediately instead of waiting for a missing bridge', async () => {
+    window.history.replaceState({}, '', '/web/');
+    try {
+      await expect(openNativeDetail(123)).rejects.toMatchObject({
+        code: 'UNSUPPORTED_PAGE',
+      });
+      expect(post).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      window.history.replaceState({}, '', '/ch/web/');
+    }
+  });
+
   it('rejects a non-site window before messaging', async () => {
     vi.stubGlobal('window', { location: { origin: 'https://example.com' } });
     try {

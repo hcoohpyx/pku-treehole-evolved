@@ -1,3 +1,4 @@
+import { getSiteCapabilities } from '../core/site-capabilities';
 import {
   isNativeDetailMessage,
   isNativeDetailResponse,
@@ -35,7 +36,8 @@ export async function openNativeDetail(pid: string | number): Promise<void> {
   if (
     typeof window === 'undefined' ||
     window.location.origin !== NATIVE_DETAIL_ORIGIN ||
-    window.top !== window
+    window.top !== window ||
+    !getSiteCapabilities(window.location.pathname).nativeDetail
   ) {
     throw new NativeDetailError('UNSUPPORTED_PAGE');
   }

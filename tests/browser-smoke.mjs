@@ -179,6 +179,22 @@ try {
     `document.querySelector('.pte-panel').textContent.includes('屏蔽广告')`,
     '保存筛选规则',
   );
+  await clickPanelButton('编辑');
+  await setValue('.pte-panel input[placeholder="规则名称"]', '屏蔽拼车');
+  await setValue('.pte-panel input[type="search"]', '拼车');
+  await clickPanelButton('保存修改');
+  await waitFor(
+    `document.querySelector('.pte-panel').textContent.includes('屏蔽拼车')`,
+    '保存已有规则修改',
+  );
+  assert.equal(
+    await evaluate(`document.querySelectorAll('.pte-panel .pte-list-item').length`),
+    1,
+  );
+  await waitFor(
+    `document.querySelectorAll('.flow-item-row:not(.pte-filtered)').length === 2`,
+    '已有规则使用更新后的筛选条件',
+  );
   await clickPanelButton('重置');
   await waitFor(
     `document.querySelectorAll('.flow-item-row:not(.pte-filtered)').length === 3`,
@@ -188,7 +204,7 @@ try {
     await evaluate(`document.querySelector('input[placeholder*="搜索"]').value`),
     '课程',
   );
-  passed.push('屏蔽词实时筛选、持续恢复、规则保存与原生搜索独立');
+  passed.push('屏蔽词实时筛选、持续恢复、新增及编辑规则与原生搜索独立');
 
   await clickTab('收藏');
   await setValue('.pte-panel input[placeholder="收藏夹名称"]', '学习');
@@ -389,6 +405,18 @@ try {
     true,
   );
   await openPanel();
+  assert.equal(
+    await evaluate(
+      `document.querySelector('.pte-panel').textContent.includes('屏蔽拼车')`,
+    ),
+    true,
+  );
+  assert.equal(
+    await evaluate(
+      `document.querySelector('.pte-panel').textContent.includes('屏蔽广告')`,
+    ),
+    false,
+  );
   await clickTab('收藏');
   await evaluate(`(() => {
     const button = [...document.querySelectorAll('.pte-folder-button')].find((item) => item.textContent.includes('学习'));
@@ -398,7 +426,7 @@ try {
     `document.querySelector('.pte-panel').textContent.includes('计算概论 课程资料 推荐')`,
     '刷新后收藏持久化',
   );
-  passed.push('刷新后的主题和收藏持久化，已读入口保持移除');
+  passed.push('刷新后的主题、收藏和已有筛选规则持久化，已读入口保持移除');
 
   const screenshot = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync('.wxt/mvp-smoke.png', Buffer.from(screenshot.data, 'base64'));

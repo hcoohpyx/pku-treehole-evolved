@@ -7,6 +7,7 @@ import {
   type NativeThemeState,
 } from './native-theme-protocol';
 import type { ThemeMode } from '../core/model';
+import { getSiteCapabilities } from '../core/site-capabilities';
 
 interface Pending {
   resolve: (state: NativeThemeState) => void;
@@ -34,6 +35,10 @@ export class NativeThemeClient {
     return new Promise((resolve, reject) => {
       if (this.disposed) {
         reject(new Error('原站主题桥接已关闭'));
+        return;
+      }
+      if (!getSiteCapabilities().nativeTheme) {
+        reject(new Error('当前旧版页面不支持原站主题同步，请在新版页面修改主题'));
         return;
       }
       const requestId = crypto.randomUUID().replaceAll('-', '');

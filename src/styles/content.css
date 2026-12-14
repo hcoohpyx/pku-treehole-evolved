@@ -3,11 +3,15 @@
   --pte-text: #24292f;
   --pte-card: #ffffff;
   --pte-reply: #f0f2f5;
-  --pte-accent: #6750a4;
+  --pte-accent: #6556c5;
+  --pte-accent-strong: #5a4ab5;
   --pte-danger: #b3261e;
 }
 
 html.pte-theme-dark {
+  --pte-accent: #b5aaf7;
+  --pte-accent-strong: #7567d7;
+  --pte-danger: #ff9a92;
   color-scheme: dark;
 }
 
@@ -48,11 +52,14 @@ html.pte-compact .flow-reply-row {
   align-items: center;
   gap: 8px 12px;
   margin: 0 16px 12px 50px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--pte-text) 12%, transparent);
-  border-radius: 10px;
-  background: var(--pte-card);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 5%);
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--pte-text) 8%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--pte-card) 96%, var(--pte-accent));
+  box-shadow:
+    0 1px 2px rgb(31 27 46 / 3%),
+    0 8px 24px rgb(31 27 46 / 5%);
+  backdrop-filter: blur(16px);
 }
 .pte-history .pte-history-status {
   flex: 1 1 220px;
@@ -132,23 +139,12 @@ html.pte-compact .flow-reply-row {
   text-align: center;
 }
 
-.pte-history-footer[data-state='loading'] .pte-history-footer-status::before {
-  content: '';
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 8px;
-  border: 2px solid color-mix(in srgb, var(--pte-accent) 20%, transparent);
-  border-top-color: var(--pte-accent);
-  border-radius: 50%;
-  vertical-align: -2px;
-  animation: pte-history-spin 0.8s linear infinite;
-}
-
-@keyframes pte-history-spin {
-  to {
-    transform: rotate(360deg);
-  }
+.pte-history-footer[data-state='loading'] {
+  min-height: 0;
+  padding: 0;
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 400;
 }
 
 .flow-item-row > .pte-post-actions,
@@ -169,19 +165,24 @@ html.pte-compact .flow-reply-row {
   justify-content: center;
   gap: 6px;
   width: fit-content;
-  min-height: 24px;
-  padding: 3px 8px;
+  min-height: 26px;
+  padding: 4px 10px;
   box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--pte-text) 18%, var(--pte-card));
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--pte-accent) 9%, var(--pte-card));
-  color: var(--pte-text);
+  border: 1px solid color-mix(in srgb, var(--pte-accent) 9%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pte-accent) 7%, var(--pte-card));
+  color: var(--pte-panel-muted, var(--pte-text));
   font: inherit;
   font-size: 11px;
+  font-weight: 550;
   line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;
   list-style: none;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
 }
 
 .pte-actions-toggle::-webkit-details-marker {
@@ -190,8 +191,9 @@ html.pte-compact .flow-reply-row {
 
 .pte-actions-toggle:hover,
 .pte-post-actions[open] > .pte-actions-toggle {
-  background: color-mix(in srgb, var(--pte-accent) 16%, var(--pte-card));
-  border-color: var(--pte-accent);
+  background: color-mix(in srgb, var(--pte-accent) 12%, var(--pte-card));
+  border-color: color-mix(in srgb, var(--pte-accent) 20%, transparent);
+  color: var(--pte-accent);
 }
 
 .pte-actions-chevron {
@@ -211,12 +213,13 @@ html.pte-compact .flow-reply-row {
   display: flex;
   flex-wrap: wrap;
   align-items: start;
-  gap: 4px 12px;
-  margin-top: 5px;
-  padding: 8px 12px;
+  gap: 5px 10px;
+  margin-top: 6px;
+  padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--pte-text) 8%, transparent);
-  border-radius: 8px;
-  background: var(--pte-card);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pte-card) 97%, var(--pte-accent));
+  box-shadow: 0 8px 24px rgb(31 27 46 / 5%);
 }
 .pte-action-menu {
   display: contents;
@@ -359,7 +362,19 @@ html.pte-compact .flow-reply-row {
 }
 .pte-reading-row > .pte-all-replies {
   clear: both;
-  margin-left: 50px;
+  width: fit-content;
+  margin: 2px 0 0 50px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--pte-accent) 24%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pte-accent) 10%, var(--pte-card));
+  color: var(--pte-accent);
+  font-weight: 500;
+  line-height: 1.5;
+}
+.pte-reading-row > .pte-all-replies:hover {
+  border-color: color-mix(in srgb, var(--pte-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--pte-accent) 16%, var(--pte-card));
 }
 
 .pte-post-actions:not([open]) > .pte-actions-content {
@@ -416,6 +431,14 @@ html.pte-compact .flow-reply-row {
   font-size: 12px;
 }
 
+.comment-box .reply-actions > .pte-reply-copy {
+  height: 16px;
+  min-height: 16px;
+  margin: 0 10px 0 0;
+  padding: 0;
+  white-space: nowrap;
+}
+
 .pte-launcher {
   position: fixed;
   z-index: 2147483000;
@@ -424,33 +447,52 @@ html.pte-compact .flow-reply-row {
   width: 64px;
   height: 64px;
   box-sizing: border-box;
-  padding: 0;
-  border: 1px solid rgb(255 255 255 / 40%);
-  border-radius: 18px;
+  padding: 5px;
+  border: 1px solid rgb(255 255 255 / 65%);
+  border-radius: 20px;
   overflow: hidden;
-  background: #6750a4;
-  box-shadow: 0 3px 12px rgb(40 24 72 / 24%);
+  background: rgb(255 255 255 / 82%);
+  box-shadow:
+    0 10px 28px rgb(40 31 85 / 22%),
+    0 2px 6px rgb(40 31 85 / 12%);
+  backdrop-filter: blur(16px);
   cursor: grab;
   touch-action: none;
   user-select: none;
-  transition: box-shadow 160ms ease;
+  transition:
+    box-shadow 180ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .pte-launcher img {
   width: 100%;
   height: 100%;
+  border-radius: 14px;
   object-fit: contain;
   pointer-events: none;
 }
 .pte-launcher:hover {
-  box-shadow: 0 5px 18px rgb(40 24 72 / 36%);
+  box-shadow:
+    0 14px 34px rgb(40 31 85 / 28%),
+    0 3px 8px rgb(40 31 85 / 14%);
+  transform: translateY(-2px);
 }
 .pte-launcher.is-dragging {
   cursor: grabbing;
-  box-shadow: 0 8px 24px rgb(40 24 72 / 40%);
+  box-shadow: 0 16px 38px rgb(40 31 85 / 32%);
+  transform: scale(0.97);
 }
 .pte-launcher:focus-visible {
   outline: 3px solid var(--pte-accent);
   outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pte-launcher {
+    transition: none;
+  }
+  .pte-launcher:hover,
+  .pte-launcher.is-dragging {
+    transform: none;
+  }
 }
 
 /* Reserve actual layout space, rather than scaling text or covering the app.
@@ -851,10 +893,13 @@ html.pte-theme-dark .pte-panel .pte-tabs button.active {
   bottom: 76px;
   z-index: 2147483002;
   max-width: 320px;
-  padding: 9px 13px;
-  border-radius: 8px;
-  background: #25212b;
+  padding: 11px 15px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 12px;
+  background: rgb(31 28 40 / 92%);
   color: #ffffff;
-  box-shadow: 0 3px 14px rgb(0 0 0 / 25%);
-  font-size: 13px;
+  box-shadow: 0 12px 32px rgb(20 16 30 / 24%);
+  backdrop-filter: blur(16px);
+  font-size: 12px;
+  line-height: 1.55;
 }

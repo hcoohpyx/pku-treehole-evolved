@@ -62,7 +62,7 @@ export class PostReadingEnhancer {
       ?.textContent?.match(/\d+/)?.[0];
     const count = replyCount ?? (badge === undefined ? undefined : Number(badge));
     let all = post.row.querySelector<HTMLButtonElement>(':scope > .pte-all-replies');
-    if ((count ?? post.replyElements.length) > 0) {
+    if ((count ?? post.replyElements.length) > 2) {
       if (!all) {
         all = document.createElement('button');
         all.type = 'button';

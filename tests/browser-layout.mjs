@@ -162,6 +162,11 @@ try {
       `(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}})()`,
     );
   }
+  async function assertReplyActionsSeparate() {
+    const copy = await rect('.sidebar .comment-box .pte-reply-copy');
+    const reply = await rect('.sidebar .comment-box .reply-btn');
+    assert(copy.right <= reply.x, 'Copy reply must sit beside the native reply action');
+  }
   async function click(selector) {
     const r = await rect(selector);
     const x = r.x + r.width / 2,
@@ -203,6 +208,7 @@ try {
     await evaluate("document.querySelectorAll('.sidebar .pte-reply-copy').length"),
     2,
   );
+  await assertReplyActionsSeparate();
   assert(
     await evaluate(
       "document.querySelector('.sidebar-flow-item > .box-top').nextElementSibling.matches('.pte-post-actions')",
@@ -260,6 +266,7 @@ try {
   );
   for (const width of [950, 640, 320]) {
     await viewport(width, 800);
+    await assertReplyActionsSeparate();
     const detail = await rect('.sidebar'),
       settings = await rect('.pte-panel');
     if (width > 760) assert(detail.right <= settings.x + 1);
@@ -312,6 +319,51 @@ try {
   await waitFor("!!document.querySelector('.pte-launcher')");
   await delay(250);
   assert((await rect('.sidebar')).right > 1500, 'Closing restores native position');
+
+  await click('.pte-launcher');
+  await waitFor("!!document.querySelector('.pte-panel')");
+  for (const [index, view] of [
+    [2, 'hot'],
+    [3, 'favorites'],
+    [4, 'manage'],
+    [5, 'appearance'],
+  ]) {
+    await click(`.pte-tabs button:nth-child(${index})`);
+    await delay(100);
+    assert(
+      await evaluate(
+        "document.querySelector('.pte-panel-body').scrollWidth <= document.querySelector('.pte-panel-body').clientWidth",
+      ),
+      `${view} must not overflow horizontally`,
+    );
+    if (view === 'hot' || view === 'appearance') {
+      const capture = await send('Page.captureScreenshot', { format: 'png' });
+      writeFileSync(
+        path.join(work, `panel-${view}.png`),
+        Buffer.from(capture.data, 'base64'),
+      );
+    }
+  }
+  // This minimal fixture has no native theme bridge; set the public variables for a CSS-only dark render.
+  await evaluate(`(() => {
+    const root = document.documentElement;
+    root.classList.remove('pte-theme-light');
+    root.classList.add('pte-theme-enabled', 'pte-theme-dark');
+    const colors = {
+      '--pte-bg': '#121212',
+      '--pte-text': '#e6e1e5',
+      '--pte-card': '#1d1b20',
+      '--pte-reply': '#2b2930',
+    };
+    for (const [name, value] of Object.entries(colors)) root.style.setProperty(name, value);
+  })()`);
+  await delay(100);
+  const dark = await send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(
+    path.join(work, 'panel-appearance-dark.png'),
+    Buffer.from(dark.data, 'base64'),
+  );
+
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify(
@@ -327,6 +379,8 @@ try {
           'narrow bottom dock',
           'resize bounds',
           'close/Escape restore',
+          'all panel tabs',
+          'dark panel rendering',
         ],
       },
       null,

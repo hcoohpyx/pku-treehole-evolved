@@ -121,6 +121,60 @@ describe('post actions', () => {
     );
     expect(post.row.querySelector('select')?.value).toBe('second');
   });
+
+  it('follows the sidebar folder until the user explicitly chooses a post folder', () => {
+    const post = createPost('123');
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    const data = structuredClone(DEFAULT_USER_DATA);
+    data.folders.push({ id: 'second', name: '学习资料', createdAt: 0, posts: [] });
+
+    syncPostActions(post, settings, data, DEFAULT_FOLDER_ID);
+    expect(post.row.querySelector('select')?.value).toBe(DEFAULT_FOLDER_ID);
+
+    syncPostActions(post, settings, data, 'second');
+    expect(post.row.querySelector('select')?.value).toBe('second');
+    expect(
+      post.row.querySelector<HTMLButtonElement>('[data-pte-action="favorite"]')
+        ?.textContent,
+    ).toBe('收藏到「学习资料」');
+
+    syncPostActions(post, settings, data, DEFAULT_FOLDER_ID);
+    expect(post.row.querySelector('select')?.value).toBe(DEFAULT_FOLDER_ID);
+
+    const select = post.row.querySelector<HTMLSelectElement>('select')!;
+    select.value = 'second';
+    select.dispatchEvent(new Event('change'));
+    syncPostActions(post, settings, data, DEFAULT_FOLDER_ID);
+    expect(post.row.querySelector('select')?.value).toBe('second');
+    expect(
+      post.row.querySelector<HTMLButtonElement>('[data-pte-action="favorite"]')
+        ?.textContent,
+    ).toBe('收藏到「学习资料」');
+  });
+
+  it('reuses reply copy buttons and only removes them when copying is disabled', () => {
+    const post = createPost('123');
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    const data = structuredClone(DEFAULT_USER_DATA);
+    const reply = document.createElement('div');
+    post.root.append(reply);
+    post.replyElements.push(reply);
+    post.replyTexts.push('回复');
+
+    syncPostActions(post, settings, data, DEFAULT_FOLDER_ID);
+    const button = reply.querySelector<HTMLButtonElement>('.pte-reply-copy')!;
+    syncPostActions(post, settings, data, DEFAULT_FOLDER_ID);
+    expect(reply.querySelector('.pte-reply-copy')).toBe(button);
+
+    post.replyElements.unshift(document.createElement('div'));
+    post.replyTexts.unshift('新回复');
+    syncPostActions(post, settings, data, DEFAULT_FOLDER_ID);
+    expect(button.dataset.replyIndex).toBe('1');
+
+    settings.features.copy = false;
+    syncPostActions(post, settings, data, DEFAULT_FOLDER_ID);
+    expect(reply.querySelector('.pte-reply-copy')).toBeNull();
+  });
 });
 
 describe('ContentPanel filtering', () => {
@@ -307,6 +361,229 @@ describe('ContentPanel filtering', () => {
     await nextTick();
     expect(input.value).toBe('课程 ');
     app.unmount();
+  });
+
+  it('edits and saves an existing rule without creating a duplicate', async () => {
+    const state = reactive<PanelState>({
+      settings: structuredClone(DEFAULT_SETTINGS),
+      data: structuredClone(DEFAULT_USER_DATA),
+      activeFolderId: DEFAULT_FOLDER_ID,
+      totalPosts: 0,
+      visiblePosts: 0,
+      autoLoading: false,
+      autoLoadMessage: '',
+      historyActive: false,
+      historyComplete: false,
+      historyProgress: null,
+      hotStatus: 'loading',
+      hotPosts: { byLikes: [], byReplies: [], byFavorites: [] },
+    });
+    state.settings.savedRules = [
+      {
+        id: 'rule-1',
+        name: '原规则',
+        filters: {
+          ...structuredClone(DEFAULT_SETTINGS.filters),
+          excludeKeywords: ['广告'],
+          minLength: 20,
+        },
+      },
+    ];
+    const commands: PanelCommand[] = [];
+    const host = document.createElement('div');
+    document.body.append(host);
+    const app = createPanel(state, (command) => {
+      commands.push(command);
+      if (command.type === 'update-settings') state.settings = command.settings;
+    });
+    app.mount(host);
+    const click = async (text: string) => {
+      const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+        (item) => item.textContent?.trim() === text,
+      );
+      expect(button).toBeDefined();
+      button!.click();
+      await nextTick();
+    };
+
+    try {
+      host.querySelector<HTMLButtonElement>('.pte-launcher')!.click();
+      await nextTick();
+      await click('编辑');
+
+      const nameInput = host.querySelector<HTMLInputElement>(
+        'input[placeholder="规则名称"]',
+      )!;
+      const excludeInput = host.querySelector<HTMLInputElement>(
+        '.pte-panel input[type="search"]',
+      )!;
+      expect(nameInput.value).toBe('原规则');
+      expect(excludeInput.value).toBe('广告');
+      expect(host.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe(
+        '20',
+      );
+
+      nameInput.value = '更新后的规则';
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+      excludeInput.value = '课程, 拼车';
+      excludeInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      expect(commands).toHaveLength(0);
+      expect(state.settings.filters.excludeKeywords).toEqual([]);
+      await click('保存修改');
+
+      expect(state.settings.savedRules).toEqual([
+        {
+          id: 'rule-1',
+          name: '更新后的规则',
+          filters: {
+            ...DEFAULT_SETTINGS.filters,
+            excludeKeywords: ['课程', '拼车'],
+            minLength: 20,
+          },
+        },
+      ]);
+      expect(state.settings.filters.excludeKeywords).toEqual([]);
+      expect(excludeInput.value).toBe('');
+      expect(commands).toHaveLength(1);
+      expect(commands[0]).toMatchObject({ type: 'update-settings' });
+      expect(nameInput.value).toBe('');
+      expect(host.querySelector('.pte-list-item.active')).toBeNull();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it('restores active filters when rule editing is cancelled', async () => {
+    const state = reactive<PanelState>({
+      settings: structuredClone(DEFAULT_SETTINGS),
+      data: structuredClone(DEFAULT_USER_DATA),
+      activeFolderId: DEFAULT_FOLDER_ID,
+      totalPosts: 0,
+      visiblePosts: 0,
+      autoLoading: false,
+      autoLoadMessage: '',
+      historyActive: false,
+      historyComplete: false,
+      historyProgress: null,
+      hotStatus: 'loading',
+      hotPosts: { byLikes: [], byReplies: [], byFavorites: [] },
+    });
+    state.settings.filters.excludeKeywords = ['当前条件'];
+    state.settings.savedRules = [
+      {
+        id: 'rule-1',
+        name: '规则 A',
+        filters: {
+          ...structuredClone(DEFAULT_SETTINGS.filters),
+          excludeKeywords: ['ruleA'],
+        },
+      },
+    ];
+    const commands: PanelCommand[] = [];
+    const host = document.createElement('div');
+    document.body.append(host);
+    const app = createPanel(state, (command) => {
+      commands.push(command);
+      if (command.type === 'update-settings') state.settings = command.settings;
+    });
+    app.mount(host);
+    const click = async (text: string) => {
+      [...host.querySelectorAll<HTMLButtonElement>('button')]
+        .find((button) => button.textContent?.trim() === text)!
+        .click();
+      await nextTick();
+    };
+
+    try {
+      host.querySelector<HTMLButtonElement>('.pte-launcher')!.click();
+      await nextTick();
+      await click('编辑');
+      const input = host.querySelector<HTMLInputElement>(
+        '.pte-panel input[type="search"]',
+      )!;
+      expect(input.value).toBe('ruleA');
+      await click('取消编辑');
+      expect(input.value).toBe('当前条件');
+      expect(state.settings.filters.excludeKeywords).toEqual(['当前条件']);
+      expect(commands).toHaveLength(0);
+
+      await click('应用');
+      expect(state.settings.filters.excludeKeywords).toEqual(['ruleA']);
+      expect(commands).toHaveLength(1);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it('validates date and length bounds before applying them', async () => {
+    vi.useFakeTimers();
+    const state = reactive<PanelState>({
+      settings: structuredClone(DEFAULT_SETTINGS),
+      data: structuredClone(DEFAULT_USER_DATA),
+      activeFolderId: DEFAULT_FOLDER_ID,
+      totalPosts: 0,
+      visiblePosts: 0,
+      autoLoading: false,
+      autoLoadMessage: '',
+      historyActive: false,
+      historyComplete: false,
+      historyProgress: null,
+      hotStatus: 'loading',
+      hotPosts: { byLikes: [], byReplies: [], byFavorites: [] },
+    });
+    const commands: PanelCommand[] = [];
+    const host = document.createElement('div');
+    document.body.append(host);
+    const app = createPanel(state, (command) => {
+      commands.push(command);
+      if (command.type === 'update-settings') state.settings = command.settings;
+    });
+    app.mount(host);
+
+    try {
+      host.querySelector<HTMLButtonElement>('.pte-launcher')!.click();
+      await nextTick();
+      const dates = host.querySelectorAll<HTMLInputElement>(
+        'input[type="datetime-local"]',
+      );
+      dates[0]!.value = '2026-12-14T18:00';
+      dates[0]!.dispatchEvent(new Event('input', { bubbles: true }));
+      dates[1]!.value = '2026-12-14T10:00';
+      dates[1]!.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      expect(host.textContent).toContain('开始时间不能晚于结束时间。');
+      expect(commands).toHaveLength(0);
+
+      dates[0]!.value = '2026-12-14T09:00';
+      dates[0]!.dispatchEvent(new Event('input', { bubbles: true }));
+      dates[0]!.dispatchEvent(new Event('change', { bubbles: true }));
+      await nextTick();
+      expect(commands).toHaveLength(1);
+
+      const lengths = host.querySelectorAll<HTMLInputElement>('input[type="number"]');
+      lengths[0]!.value = '20';
+      lengths[0]!.dispatchEvent(new Event('input', { bubbles: true }));
+      lengths[1]!.value = '10';
+      lengths[1]!.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      expect(host.textContent).toContain('最少字数不能大于最多字数。');
+      await vi.runAllTimersAsync();
+      expect(commands).toHaveLength(1);
+
+      lengths[1]!.value = '30';
+      lengths[1]!.dispatchEvent(new Event('input', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(180);
+      expect(commands).toHaveLength(2);
+      expect(state.settings.filters).toMatchObject({
+        dateFrom: '2026-12-14T09:00',
+        dateTo: '2026-12-14T10:00',
+        minLength: 20,
+        maxLength: 30,
+      });
+    } finally {
+      app.unmount();
+    }
   });
 });
 

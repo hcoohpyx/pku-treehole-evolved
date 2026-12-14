@@ -9,6 +9,11 @@ function element<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+const LOADING_MESSAGES = [
+  '正在探索更多神洞...',
+  '加载可能较慢，请du耐心等待...',
+] as const;
+
 export class HistoryResultsView {
   readonly root = element('section', 'pte-history');
   private readonly status = element('p', 'pte-history-status');
@@ -21,6 +26,11 @@ export class HistoryResultsView {
   private readonly stop = element('button', 'pte-button secondary', '停止加载');
   private readonly skeletons = element('div', 'pte-history-skeletons');
   private nativeFeed: HTMLElement | null = null;
+  private nativeLoader: HTMLElement | null = null;
+  private nativeLoaderHidden = false;
+  private readonly observer = new MutationObserver(() => this.syncFooter());
+  private messageTimer: ReturnType<typeof setInterval> | undefined;
+  private messageIndex: 0 | 1 = 0;
   private loading = false;
 
   constructor(onAction: (action: 'resume' | 'stop' | 'reset') => void) {
@@ -74,7 +84,9 @@ export class HistoryResultsView {
       container.insertBefore(this.root, nativeFeed);
     if (this.skeletons.parentElement !== container)
       container.insertBefore(this.skeletons, nativeFeed);
-    if (this.footer.parentElement !== container) container.append(this.footer);
+    this.observer.disconnect();
+    this.observer.observe(container, { childList: true, subtree: true });
+    this.syncFooter();
     this.syncSkeletons();
   }
 
@@ -83,12 +95,14 @@ export class HistoryResultsView {
     loading: boolean,
     complete: boolean,
     progress: number | null = null,
-    pauseReason: 'stopped' | 'error' | 'filtered' | null = null,
+    pauseReason: 'stopped' | 'error' | 'filtered' | 'invalid' | null = null,
   ): void {
+    const wasLoading = this.loading;
     this.status.textContent = message;
     this.loading = loading && !complete;
     this.syncSkeletons();
-    this.retry.hidden = loading || complete || !pauseReason;
+    this.retry.hidden =
+      loading || complete || !pauseReason || pauseReason === 'invalid';
     this.retry.textContent = pauseReason === 'error' ? '重试加载' : '恢复自动加载';
     this.stop.hidden = !loading;
     this.footer.dataset.state = loading
@@ -98,13 +112,17 @@ export class HistoryResultsView {
         : pauseReason
           ? 'paused'
           : 'ready';
-    this.footerStatus.textContent = loading
-      ? '正在加载历史帖子…'
-      : complete
+    if (this.loading) {
+      if (!wasLoading) this.startLoadingMessages();
+    } else {
+      this.stopLoadingMessages();
+      this.footerStatus.textContent = complete
         ? '已到达所选日期范围末尾'
         : pauseReason
           ? message
           : '滚动到底部自动加载';
+    }
+    this.syncFooter();
     this.root.setAttribute('aria-busy', String(loading));
     this.progress.hidden = !loading || complete;
     this.progress.classList.toggle('is-indeterminate', progress === null);
@@ -122,6 +140,58 @@ export class HistoryResultsView {
     );
   }
 
+  private startLoadingMessages(): void {
+    this.stopLoadingMessages();
+    this.messageIndex = 0;
+    this.footerStatus.textContent = LOADING_MESSAGES[this.messageIndex];
+    this.messageTimer = setInterval(() => {
+      this.messageIndex = this.messageIndex === 0 ? 1 : 0;
+      this.footerStatus.textContent = LOADING_MESSAGES[this.messageIndex];
+    }, 3000);
+  }
+
+  private stopLoadingMessages(): void {
+    if (this.messageTimer !== undefined) clearInterval(this.messageTimer);
+    this.messageTimer = undefined;
+  }
+
+  private syncFooter(): void {
+    const nativeFeed = this.nativeFeed;
+    const container = nativeFeed?.parentElement;
+    if (!nativeFeed || !container) return;
+    const nativeLoader = [
+      ...nativeFeed.querySelectorAll<HTMLElement>('.flow-chunk > div, :scope > div'),
+    ].find(
+      (node) => node.children.length === 0 && node.textContent?.trim() === '加载中...',
+    );
+    if (nativeLoader !== this.nativeLoader) {
+      this.restoreNativeLoader();
+      this.nativeLoader = nativeLoader ?? null;
+      this.nativeLoaderHidden = nativeLoader?.hidden ?? false;
+    }
+    if (nativeLoader) {
+      nativeLoader.hidden = true;
+      this.observer.observe(nativeLoader, {
+        attributes: true,
+        attributeFilter: ['style'],
+      });
+    }
+    if (this.loading && nativeLoader) {
+      if (this.footer.style.cssText !== nativeLoader.style.cssText)
+        this.footer.style.cssText = nativeLoader.style.cssText;
+      if (this.footer.nextElementSibling !== nativeLoader)
+        nativeLoader.before(this.footer);
+    } else {
+      this.footer.removeAttribute('style');
+      if (this.footer.parentElement !== container) container.append(this.footer);
+    }
+  }
+
+  private restoreNativeLoader(): void {
+    if (this.nativeLoader) this.nativeLoader.hidden = this.nativeLoaderHidden;
+    this.nativeLoader = null;
+  }
+
   private syncSkeletons(): void {
     this.skeletons.hidden =
       !this.loading ||
@@ -133,6 +203,9 @@ export class HistoryResultsView {
   }
 
   destroy(): void {
+    this.stopLoadingMessages();
+    this.observer.disconnect();
+    this.restoreNativeLoader();
     this.root.remove();
     this.footer.remove();
     this.skeletons.remove();

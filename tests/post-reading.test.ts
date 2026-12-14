@@ -59,6 +59,23 @@ describe('native reading previews', () => {
     ).toBe(true);
   });
 
+  it.each([1, 2])(
+    'omits all-replies when all %i replies are already visible',
+    (count) => {
+      const { adapter, post } = fixture();
+      post.replyElements.slice(count).forEach((reply) => reply.remove());
+      post.root.querySelector('.box-header-badge')!.firstChild!.textContent =
+        String(count);
+      const visiblePost = adapter.parseRow(post.row)!;
+
+      reading.sync(visiblePost);
+
+      expect(visiblePost.replyElements).toHaveLength(count);
+      expect(post.row.querySelector('.pte-reply-hidden')).toBeNull();
+      expect(post.row.querySelector('.pte-all-replies')).toBeNull();
+    },
+  );
+
   it('restores every native reply and removes reading controls in native position', () => {
     const { post } = fixture();
     reading.sync(post, 9, 'below');

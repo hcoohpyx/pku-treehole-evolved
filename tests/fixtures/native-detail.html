@@ -68,8 +68,18 @@
       padding: 16px;
     }
     .comment-box {
+      position: relative;
       margin-top: 14px;
       background: #fff;
+    }
+    .reply-actions {
+      position: absolute;
+      right: 12px;
+      bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      font-size: 12px;
     }
     .sidebar-toolbar {
       margin-bottom: 12px;
@@ -154,6 +164,9 @@
                     <div class="box-header"><span class="box-id">#999</span> Alice</div>
                     <div class="box-content">
                       第一条评论。复制回复按钮不会触发原站回复框。
+                      <div class="reply-actions">
+                        <span class="reply-btn">回复</span>
+                      </div>
                     </div>
                   </div>
                 </div>

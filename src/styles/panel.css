@@ -1,29 +1,58 @@
-/* Repeated scope keeps panel overrides stable even when content.css loads last.
-   Theme variables remain inherited; no page or history-list styles are changed. */
+/* Repeated scope keeps these overrides stable when the base content styles load later. */
 .pte-panel.pte-panel.pte-panel {
-  --pte-panel-border: color-mix(in srgb, var(--pte-text) 18%, var(--pte-card));
-  --pte-panel-muted: color-mix(in srgb, var(--pte-text) 76%, var(--pte-card));
-  --pte-panel-tint: color-mix(in srgb, var(--pte-accent) 9%, var(--pte-card));
+  --pte-panel-border: color-mix(in srgb, var(--pte-text) 9%, transparent);
+  --pte-panel-muted: color-mix(in srgb, var(--pte-text) 68%, var(--pte-card));
+  --pte-panel-soft: color-mix(in srgb, var(--pte-accent) 7%, var(--pte-card));
   box-sizing: border-box;
   width: min(390px, 100vw);
   max-width: 100%;
   border-left: 1px solid var(--pte-panel-border);
-  background: var(--pte-bg);
+  background:
+    radial-gradient(
+      circle at 100% 0%,
+      color-mix(in srgb, var(--pte-accent) 11%, transparent),
+      transparent 32%
+    ),
+    color-mix(in srgb, var(--pte-bg) 97%, var(--pte-accent));
   color: var(--pte-text);
-  box-shadow: -8px 0 32px rgb(0 0 0 / 12%);
+  box-shadow: -18px 0 54px rgb(28 23 46 / 13%);
   isolation: isolate;
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC',
     sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  animation: pte-panel-reveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-panel-header {
   flex: 0 0 auto;
   gap: 12px;
-  padding: 22px 20px 18px;
-  border-top: 3px solid var(--pte-accent);
-  background: var(--pte-card);
+  padding: 22px 18px 16px;
+  border: 0;
+  background: transparent;
   color: var(--pte-text);
+}
+
+.pte-panel.pte-panel.pte-panel .pte-brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+}
+
+.pte-panel.pte-panel.pte-panel .pte-brand-mark {
+  display: block;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 13px;
+  box-shadow:
+    0 5px 14px color-mix(in srgb, var(--pte-accent) 22%, transparent),
+    0 1px 2px rgb(30 24 48 / 10%);
 }
 
 .pte-panel.pte-panel.pte-panel .pte-panel-heading {
@@ -31,79 +60,135 @@
 }
 
 .pte-panel.pte-panel.pte-panel .pte-panel-header h1 {
-  font-size: 17px;
-  line-height: 1.4;
-  letter-spacing: -0.3px;
+  color: var(--pte-text);
+  font-size: 16px;
+  font-weight: 720;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-panel-subtitle {
-  margin: 5px 0 0;
+  margin: 4px 0 0;
   color: var(--pte-panel-muted);
-  font-size: 12px;
+  font-size: 11px;
+  letter-spacing: 0.015em;
 }
 
-.pte-panel.pte-panel.pte-panel .pte-panel-header button {
+.pte-panel.pte-panel.pte-panel .pte-panel-close {
+  display: grid;
   flex: 0 0 32px;
+  width: 32px;
   height: 32px;
   padding: 0;
-  border-radius: 9px;
-  background: var(--pte-bg);
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
   color: var(--pte-panel-muted);
   line-height: 1;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease;
+}
+
+.pte-panel.pte-panel.pte-panel .pte-panel-close svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-tabs {
   flex: 0 0 auto;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
-  padding: 0 16px 12px;
-  border-bottom: 1px solid var(--pte-panel-border);
-  background: var(--pte-card);
+  gap: 3px;
+  margin: 0 16px 15px;
+  padding: 4px;
+  border: 1px solid var(--pte-panel-border);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--pte-text) 4%, var(--pte-card));
+  box-shadow: inset 0 1px 2px rgb(27 23 40 / 3%);
 }
 
 .pte-panel.pte-panel.pte-panel .pte-tabs button {
+  display: flex;
   min-width: 0;
-  padding: 8px 2px;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  min-height: 52px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
   color: var(--pte-panel-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: 11px;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    color 160ms ease;
+}
+
+.pte-panel.pte-panel.pte-panel .pte-tabs button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-tabs button.active {
-  border-color: var(--pte-panel-border);
-  background: var(--pte-panel-tint);
-  color: var(--pte-text);
+  border: 0;
+  background: var(--pte-card);
+  color: var(--pte-accent);
   font-weight: 650;
-  box-shadow: inset 0 -2px var(--pte-accent);
+  box-shadow:
+    0 2px 8px rgb(34 28 53 / 8%),
+    0 0 0 1px color-mix(in srgb, var(--pte-accent) 7%, transparent);
 }
 
 .pte-panel.pte-panel.pte-panel .pte-panel-body {
   min-height: 0;
   min-width: 0;
-  padding: 16px 14px max(16px, env(safe-area-inset-bottom));
+  padding: 1px 14px max(18px, env(safe-area-inset-bottom));
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--pte-panel-border) transparent;
+  scrollbar-color: color-mix(in srgb, var(--pte-text) 17%, transparent) transparent;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-section {
   min-width: 0;
-  margin-bottom: 14px;
-  padding: 16px;
+  margin: 0 0 12px;
+  padding: 18px;
   border: 1px solid var(--pte-panel-border);
-  border-radius: 12px;
-  background: var(--pte-card);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--pte-card) 97%, var(--pte-accent));
+  box-shadow:
+    0 1px 2px rgb(31 27 46 / 3%),
+    0 10px 30px rgb(31 27 46 / 4%);
   overflow-wrap: anywhere;
+}
+
+.pte-panel.pte-panel.pte-panel .pte-section:last-child {
+  margin-bottom: 3px;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-section h2 {
   margin: 0 0 16px;
   color: var(--pte-text);
   font-size: 15px;
-  font-weight: 650;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-group-title {
@@ -113,6 +198,7 @@
   color: var(--pte-text);
   font-size: 12px;
   font-weight: 650;
+  letter-spacing: 0.025em;
 }
 
 .pte-panel.pte-panel.pte-panel h2 + .pte-group-title {
@@ -129,42 +215,55 @@
 
 .pte-panel.pte-panel.pte-panel .pte-field > span {
   color: var(--pte-panel-muted);
+  font-size: 11px;
+  font-weight: 550;
 }
 
 .pte-panel.pte-panel.pte-panel input:not([type='checkbox']):not([type='color']),
 .pte-panel.pte-panel.pte-panel select {
   min-width: 0;
   max-width: 100%;
-  min-height: 38px;
-  padding: 8px 10px;
+  min-height: 40px;
+  padding: 8px 11px;
   border: 1px solid var(--pte-panel-border);
-  border-radius: 8px;
-  background: var(--pte-bg);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pte-text) 3%, var(--pte-card));
   color: var(--pte-text);
+  box-shadow: inset 0 1px 2px rgb(31 27 46 / 2%);
   font-size: 13px;
   line-height: 1.4;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.pte-panel.pte-panel.pte-panel select {
+  cursor: pointer;
+  text-overflow: ellipsis;
 }
 
 .pte-panel.pte-panel.pte-panel input::placeholder {
   color: var(--pte-panel-muted);
-  opacity: 0.8;
+  opacity: 0.72;
 }
 
 .pte-panel.pte-panel.pte-panel input[type='datetime-local'] {
-  padding-inline: 6px;
-  font-size: 12px;
+  padding-inline: 7px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .pte-panel.pte-panel.pte-panel input[type='color'] {
-  height: 38px;
+  height: 40px;
   padding: 4px;
   border: 1px solid var(--pte-panel-border);
-  border-radius: 8px;
-  background: var(--pte-bg);
+  border-radius: 10px;
+  background: var(--pte-card);
 }
 
 .pte-panel.pte-panel.pte-panel :is(button, input, select, summary):focus-visible {
-  outline: 2px solid var(--pte-text);
+  outline: 2px solid var(--pte-accent);
   outline-offset: 3px;
 }
 
@@ -181,32 +280,38 @@
 .pte-panel.pte-panel.pte-panel .pte-button {
   min-width: 0;
   max-width: 100%;
-  min-height: 34px;
-  padding: 7px 12px;
-  border: 1px solid var(--pte-accent);
-  border-radius: 8px;
-  background: var(--pte-accent);
+  min-height: 36px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--pte-accent-strong);
   color: #fff;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--pte-accent) 18%, transparent);
+  font-size: 12px;
+  font-weight: 650;
   line-height: 1.4;
+  letter-spacing: 0.01em;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    color 160ms ease,
+    transform 160ms ease;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-button.secondary {
   border-color: var(--pte-panel-border);
-  background: var(--pte-card);
+  background: var(--pte-panel-soft);
   color: var(--pte-text);
+  box-shadow: none;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-button.danger {
-  border-color: var(--pte-panel-border);
-  background: var(--pte-card);
-  color: var(--pte-text);
-  text-decoration: underline;
-  text-decoration-color: var(--pte-danger);
-  text-underline-offset: 4px;
-}
-
-.pte-panel.pte-panel.pte-panel button:hover {
-  box-shadow: inset 0 0 0 1px var(--pte-panel-muted);
+  border-color: color-mix(in srgb, var(--pte-danger) 14%, transparent);
+  background: color-mix(in srgb, var(--pte-danger) 7%, var(--pte-card));
+  color: var(--pte-danger);
+  box-shadow: none;
+  text-decoration: none;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-date-shortcuts {
@@ -217,7 +322,9 @@
 
 .pte-panel.pte-panel.pte-panel .pte-date-shortcuts > button {
   grid-column: span 2;
+  min-height: 34px;
   padding-inline: 4px;
+  font-weight: 550;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-date-shortcuts > button:nth-child(n + 4) {
@@ -226,8 +333,8 @@
 
 .pte-panel.pte-panel.pte-panel :is(.pte-help, .pte-status, .pte-empty) {
   color: var(--pte-panel-muted);
-  font-size: 12px;
-  line-height: 1.65;
+  font-size: 11px;
+  line-height: 1.7;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-help {
@@ -235,55 +342,185 @@
 }
 
 .pte-panel.pte-panel.pte-panel .pte-status {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--pte-panel-border);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 14px 0 0;
+  padding: 10px 11px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--pte-panel-soft);
+}
+
+.pte-panel.pte-panel.pte-panel .pte-status::before {
+  content: '';
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pte-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pte-accent) 11%, transparent);
+}
+
+.pte-panel.pte-panel.pte-panel .pte-empty {
+  margin: 10px 0 0;
+  padding: 18px 12px;
+  border: 1px dashed color-mix(in srgb, var(--pte-text) 13%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pte-text) 2%, var(--pte-card));
+  text-align: center;
 }
 
 .pte-panel.pte-panel.pte-panel :is(.pte-list-item, .pte-auto-load-status) {
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--pte-panel-border);
-  border-radius: 9px;
-  background: var(--pte-bg);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pte-text) 2%, var(--pte-card));
   color: var(--pte-text);
 }
 
+.pte-panel.pte-panel.pte-panel .pte-list {
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pte-panel.pte-panel.pte-panel .pte-list-item {
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
 .pte-panel.pte-panel.pte-panel .pte-list-item.active {
-  border-color: var(--pte-accent);
-  background: var(--pte-panel-tint);
+  border-color: color-mix(in srgb, var(--pte-accent) 25%, transparent);
+  background: var(--pte-panel-soft);
+  box-shadow: inset 3px 0 var(--pte-accent);
 }
 
 .pte-panel.pte-panel.pte-panel .pte-list-item-header {
   flex-wrap: wrap;
 }
 
+.pte-panel.pte-panel.pte-panel .pte-list-item-header strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .pte-panel.pte-panel.pte-panel .pte-folder-button {
+  flex: 1;
   min-width: 0;
   max-width: 100%;
+  min-height: 28px;
+  padding: 3px 0;
   color: var(--pte-text);
+  font-weight: 600;
+}
+
+.pte-panel.pte-panel.pte-panel .pte-list-item.active .pte-folder-button {
+  color: var(--pte-accent);
+}
+
+.pte-panel.pte-panel.pte-panel .pte-auto-load-status {
+  gap: 10px;
+  margin-top: 12px;
+  border-color: color-mix(in srgb, var(--pte-accent) 12%, transparent);
+  background: var(--pte-panel-soft);
+  font-size: 11px;
+}
+
+.pte-panel.pte-panel.pte-panel .pte-auto-load-status .pte-history-progress {
+  width: 100%;
+  margin: 0;
+}
+
+.pte-panel.pte-panel.pte-panel .pte-auto-load-status .pte-progress-track {
+  height: 5px;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-check {
-  gap: 9px;
+  gap: 10px;
   margin: 16px 0 10px;
-  accent-color: var(--pte-accent);
+  padding: 11px 12px;
+  border: 1px solid var(--pte-panel-border);
+  border-radius: 12px;
+  background: var(--pte-panel-soft);
+  color: var(--pte-text);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.pte-panel.pte-panel.pte-panel .pte-check input {
+  position: relative;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 22px;
+  margin: 0;
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--pte-text) 12%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pte-text) 12%, var(--pte-card));
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.pte-panel.pte-panel.pte-panel .pte-check input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(25 21 39 / 25%);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pte-panel.pte-panel.pte-panel .pte-check input:checked {
+  border-color: transparent;
+  background: var(--pte-accent-strong);
+}
+
+.pte-panel.pte-panel.pte-panel .pte-check input:checked::after {
+  transform: translateX(14px);
+}
+
+.pte-panel.pte-panel.pte-panel details {
+  min-width: 0;
 }
 
 .pte-panel.pte-panel.pte-panel summary {
+  width: fit-content;
+  padding: 5px 0;
+  color: var(--pte-accent);
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.pte-panel.pte-panel.pte-panel .pte-favorite-content {
+  border-left: 2px solid color-mix(in srgb, var(--pte-accent) 20%, transparent);
+  padding-left: 10px;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-hot-heading {
   display: flex;
   gap: 8px;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-hot-date {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--pte-panel-soft);
   color: var(--pte-panel-muted);
-  font-size: 12px;
-  font-weight: 400;
+  font-size: 10px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -291,31 +528,41 @@
 .pte-panel.pte-panel.pte-panel .pte-hot-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 14px;
+  gap: 3px;
+  margin-bottom: 12px;
+  padding: 4px;
+  border: 1px solid var(--pte-panel-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pte-text) 4%, var(--pte-card));
 }
 
 .pte-panel.pte-panel.pte-panel .pte-hot-metrics button {
-  min-height: 34px;
-  padding: 6px 10px;
-  border: 1px solid var(--pte-panel-border);
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 0;
   border-radius: 8px;
-  background: var(--pte-bg);
+  background: transparent;
   color: var(--pte-panel-muted);
   font: inherit;
+  font-size: 11px;
   cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    color 160ms ease;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-hot-metrics button.active {
-  border-color: var(--pte-accent);
-  background: var(--pte-panel-tint);
-  color: var(--pte-text);
+  border: 0;
+  background: var(--pte-card);
+  color: var(--pte-accent);
   font-weight: 650;
+  box-shadow: 0 2px 7px rgb(34 28 53 / 8%);
 }
 
 .pte-panel.pte-panel.pte-panel .pte-hot-list {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -327,37 +574,47 @@
 
 .pte-panel.pte-panel.pte-panel .pte-hot-item {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
   align-items: start;
   width: 100%;
   min-width: 0;
-  min-height: 40px;
-  padding: 8px 10px;
-  border: 1px solid var(--pte-panel-border);
-  border-radius: 8px;
-  background: var(--pte-bg);
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
   color: var(--pte-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-hot-rank {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 9px;
   color: var(--pte-panel-muted);
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 21px;
+  line-height: 1;
   text-align: center;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-hot-rank.pte-hot-top {
+  background: color-mix(in srgb, var(--pte-accent) 11%, var(--pte-card));
   color: var(--pte-accent);
 }
 
 .pte-panel.pte-panel.pte-panel .pte-hot-body {
   min-width: 0;
+  padding-top: 2px;
 }
 
 .pte-panel.pte-panel.pte-panel .pte-hot-id {
@@ -376,23 +633,114 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   color: var(--pte-panel-muted);
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 11px;
+  line-height: 1.65;
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
 
+html.pte-theme-dark .pte-panel.pte-panel.pte-panel {
+  --pte-panel-border: color-mix(in srgb, var(--pte-text) 12%, transparent);
+  --pte-panel-muted: color-mix(in srgb, var(--pte-text) 72%, var(--pte-card));
+  --pte-panel-soft: color-mix(in srgb, var(--pte-accent) 9%, var(--pte-card));
+  background:
+    radial-gradient(
+      circle at 100% 0%,
+      color-mix(in srgb, var(--pte-accent) 9%, transparent),
+      transparent 34%
+    ),
+    var(--pte-bg);
+  box-shadow: -18px 0 54px rgb(0 0 0 / 35%);
+}
+
+html.pte-theme-dark .pte-panel.pte-panel.pte-panel .pte-section {
+  box-shadow: 0 10px 28px rgb(0 0 0 / 12%);
+}
+
+html.pte-theme-dark .pte-panel.pte-panel.pte-panel .pte-brand-mark {
+  border-color: rgb(255 255 255 / 12%);
+}
+
+@media (hover: hover) {
+  .pte-panel.pte-panel.pte-panel .pte-panel-close:hover {
+    border-color: var(--pte-panel-border);
+    background: var(--pte-panel-soft);
+    color: var(--pte-text);
+    box-shadow: none;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-tabs button:not(.active):hover {
+    background: color-mix(in srgb, var(--pte-accent) 5%, transparent);
+    color: var(--pte-text);
+    box-shadow: none;
+  }
+
+  .pte-panel.pte-panel.pte-panel
+    :is(input:not([type='checkbox']):not([type='color']), select):hover {
+    border-color: color-mix(in srgb, var(--pte-text) 18%, transparent);
+    background: var(--pte-card);
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-button:hover {
+    background: color-mix(in srgb, var(--pte-accent-strong) 90%, #fff);
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--pte-accent) 22%, transparent);
+    transform: translateY(-1px);
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-button.secondary:hover {
+    border-color: color-mix(in srgb, var(--pte-accent) 18%, transparent);
+    background: color-mix(in srgb, var(--pte-accent) 11%, var(--pte-card));
+    color: var(--pte-accent);
+    box-shadow: none;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-button.danger:hover {
+    border-color: color-mix(in srgb, var(--pte-danger) 25%, transparent);
+    background: color-mix(in srgb, var(--pte-danger) 11%, var(--pte-card));
+    color: var(--pte-danger);
+    box-shadow: none;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-hot-metrics button:not(.active):hover {
+    background: color-mix(in srgb, var(--pte-accent) 5%, transparent);
+    color: var(--pte-text);
+    box-shadow: none;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-hot-item:hover {
+    border-color: color-mix(in srgb, var(--pte-accent) 9%, transparent);
+    background: var(--pte-panel-soft);
+    box-shadow: none;
+  }
+}
+
+.pte-panel.pte-panel.pte-panel .pte-button:active {
+  box-shadow: none;
+  transform: translateY(0);
+}
+
 @media (max-width: 360px) {
   .pte-panel.pte-panel.pte-panel .pte-panel-header {
-    padding-inline: 14px;
+    padding: 16px 13px 12px;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-brand-mark {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-tabs {
+    margin-inline: 11px;
   }
 
   .pte-panel.pte-panel.pte-panel .pte-panel-body {
-    padding-inline: 10px;
+    padding-inline: 9px;
   }
 
   .pte-panel.pte-panel.pte-panel .pte-section {
-    padding: 12px;
+    padding: 14px;
   }
 
   .pte-panel.pte-panel.pte-panel .pte-field-row {
@@ -400,7 +748,6 @@
   }
 }
 
-/* Narrow windows keep a readable full-width article above a bottom dock. */
 @media (max-width: 760px) {
   .pte-panel.pte-panel.pte-panel {
     top: auto;
@@ -410,14 +757,90 @@
     width: 100%;
     height: var(--pte-dock-height);
     max-height: 50dvh;
-    border-left: 0;
     border-top: 1px solid var(--pte-panel-border);
-    box-shadow: 0 -4px 20px rgb(0 0 0 / 12%);
+    border-left: 0;
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -16px 44px rgb(28 23 46 / 15%);
+    animation-name: pte-dock-reveal;
   }
+
   .pte-panel.pte-panel.pte-panel .pte-panel-header {
-    padding: 10px 16px;
+    padding: 10px 14px 8px;
   }
+
+  .pte-panel.pte-panel.pte-panel .pte-brand {
+    gap: 9px;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-brand-mark {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-panel-header h1 {
+    font-size: 14px;
+  }
+
   .pte-panel.pte-panel.pte-panel .pte-panel-subtitle {
     display: none;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-panel-close {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-tabs {
+    gap: 2px;
+    margin: 0 12px 9px;
+    padding: 3px;
+    border-radius: 13px;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-tabs button {
+    min-height: 42px;
+    gap: 2px;
+    padding: 4px 2px;
+    border-radius: 9px;
+    font-size: 10px;
+  }
+
+  .pte-panel.pte-panel.pte-panel .pte-tabs button svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+@keyframes pte-panel-reveal {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pte-dock-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pte-panel.pte-panel.pte-panel,
+  .pte-panel.pte-panel.pte-panel *,
+  .pte-panel.pte-panel.pte-panel *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

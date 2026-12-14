@@ -7,7 +7,7 @@ export const NATIVE_DETAIL_READY_TIMEOUT = 2_000;
 
 export const NATIVE_DETAIL_ERRORS = {
   INVALID_PID: '无效洞号',
-  UNSUPPORTED_PAGE: '请在树洞原站桌面版打开详情',
+  UNSUPPORTED_PAGE: '当前页面不支持原站详情侧栏，请使用新版树洞页面',
   NATIVE_UNAVAILABLE: '未找到原站详情接口，请刷新页面后重试',
   NATIVE_FAILED: '原站详情打开失败，请刷新页面后重试',
   OPEN_TIMEOUT: '等待原站详情超时，请检查登录状态或稍后重试',

@@ -199,4 +199,49 @@ describe('filter-driven auto loading', () => {
       '连续多次未发现新帖子',
     );
   });
+
+  it('applies minimum and maximum lengths from the panel to loaded rows', async () => {
+    document.body.append(createRow('8', '短'), createRow('9', '这一段正文足够长'));
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    controller = new ControllerClass();
+    await controller.init();
+    document.querySelector<HTMLButtonElement>('.pte-launcher')!.click();
+    await nextTick();
+    const inputs = document.querySelectorAll<HTMLInputElement>(
+      '.pte-panel input[type="number"]',
+    );
+    expect(inputs).toHaveLength(2);
+
+    inputs[0]!.value = '3';
+    inputs[0]!.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(
+        document
+          .querySelector('[data-pte-post-id="8"]')
+          ?.classList.contains('pte-filtered'),
+      ).toBe(true);
+    });
+    expect(
+      document
+        .querySelector('[data-pte-post-id="9"]')
+        ?.classList.contains('pte-filtered'),
+    ).toBe(false);
+
+    inputs[0]!.value = '';
+    inputs[0]!.dispatchEvent(new Event('input', { bubbles: true }));
+    inputs[1]!.value = '3';
+    inputs[1]!.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(
+        document
+          .querySelector('[data-pte-post-id="9"]')
+          ?.classList.contains('pte-filtered'),
+      ).toBe(true);
+    });
+    expect(
+      document
+        .querySelector('[data-pte-post-id="8"]')
+        ?.classList.contains('pte-filtered'),
+    ).toBe(false);
+  });
 });
